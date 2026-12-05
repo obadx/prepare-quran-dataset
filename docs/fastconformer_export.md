@@ -156,6 +156,12 @@ It writes `compare/report.html`: a summary table, then per recording an audio pl
 with differences between the bundles filled yellow and errors against the reference outlined red. It also writes `compare/results.json` and
 prints a console summary. Section 6 of the Colab notebook runs it and shows the report inline.
 
+With `--streaming`, each recording is fed like the microphone app feeds it (`streaming_mic.py`): random 10–500 ms pieces,
+identical for both bundles, each step run as soon as its audio has arrived, and phonemes decoded step by step. The report
+(`compare_streaming/report_streaming.html`) adds two checks per bundle: the streamed logits equal the whole-file ones, and the
+incremental transcript equals the final one. It also adds per-step latency on the host CPU and a step-by-step timeline of what
+each bundle emitted. Section 7 of the notebook runs it.
+
 ## Later: on-device benchmark
 
 Not started. Each item below is needed before numbers can be collected.

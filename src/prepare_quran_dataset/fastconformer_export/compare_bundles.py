@@ -15,6 +15,14 @@ console summary.  Run from the repository root (``train_streaming`` is imported 
 
     uv run python -m prepare_quran_dataset.fastconformer_export.compare_bundles \\
         --artifacts exports/base-v1 --num-recordings 20
+
+``--streaming`` feeds each recording the way the microphone app does
+(``modeling_fastconformer_cache_aware/streaming_mic.py``): in random-sized pieces, running each
+step as soon as its audio has arrived and decoding phonemes incrementally with
+``collapse_carry``.  Both bundles get identical pieces.  On top of the comparison above it
+checks that the streamed logits equal the whole-file ones and that the incremental transcript
+equals the final decode, shows a per-step timeline of what each bundle emitted and when, and
+times every step.  It writes ``report_streaming.html`` and ``results_streaming.json``.
 """
 
 from __future__ import annotations
@@ -26,13 +34,15 @@ import io
 import json
 import os
 import sys
+import time
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
-from ..ctc_decoding import ctc_collapse
+from ..ctc_decoding import BLANK_ID, collapse_carry, ctc_collapse
+from .streaming_driver import StreamingDriver, StreamingGeometry
 
 LEVEL = "phonemes"
 SAMPLE_RATE = 16000
@@ -182,6 +192,157 @@ def summarize(results: list[dict]) -> dict:
 
 
 # --------------------------------------------------------------------------------------
+# Live streaming: mic-style feeding, incremental decoding, per-step timing
+# --------------------------------------------------------------------------------------
+
+
+class TimedBackend:
+    """Wraps a backend and times every step (mel + pre-encode + encoder core calls)."""
+
+    def __init__(self, backend) -> None:
+        self.backend = backend
+        self.step_ms: list[float] = []
+        self._pending = 0.0
+
+    def run(self, graph: str, inputs: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+        start = time.perf_counter()
+        outputs = self.backend.run(graph, inputs)
+        self._pending += (time.perf_counter() - start) * 1000.0
+        if graph == "encoder_core":  # the last call of every step
+            self.step_ms.append(self._pending)
+            self._pending = 0.0
+        return outputs
+
+
+def chunk_sizes(num_samples: int, rng: np.random.Generator, low: int, high: int) -> list[int]:
+    """Random piece sizes in ``[low, high]`` samples that cover ``num_samples``."""
+    sizes, total = [], 0
+    while total < num_samples:
+        size = int(rng.integers(low, high + 1))
+        sizes.append(size)
+        total += size
+    return sizes
+
+
+def stream_live(
+    backend,
+    geometry: StreamingGeometry,
+    wave: np.ndarray,
+    sizes: list[int],
+    id_to_token: dict[int, str],
+) -> dict:
+    """Feed ``wave`` piece by piece, then flush; record what every step emitted and when."""
+    timed = TimedBackend(backend)
+    driver = StreamingDriver(timed, geometry)
+    steps: list[dict] = []
+    prev = BLANK_ID
+    fed = 0
+
+    def collect(final: bool) -> None:
+        nonlocal prev
+        while len(steps) < driver.step:
+            index = len(steps)
+            ids = [int(i) for i in driver.level_logits[LEVEL][index].argmax(-1)]
+            tokens, prev = collapse_carry(ids, prev)
+            steps.append(
+                {
+                    "step": index,
+                    "audio_s": fed / geometry.sample_rate,
+                    "latency_ms": timed.step_ms[index],
+                    "emitted": "".join(id_to_token[t] for t in tokens),
+                    "final": final,
+                }
+            )
+
+    for size in sizes:
+        piece = wave[fed : fed + size]
+        fed += len(piece)
+        driver.feed(piece)
+        collect(final=False)
+    driver.flush()
+    collect(final=True)
+    return {
+        "logits": driver.logits()[LEVEL],
+        "steps": steps,
+        "transcript": "".join(step["emitted"] for step in steps),
+    }
+
+
+def streaming_checks(
+    baseline_live: dict,
+    candidate_live: dict,
+    baseline_whole: np.ndarray,
+    candidate_whole: np.ndarray,
+    result: dict,
+) -> dict:
+    """Streaming-only checks and the fp32/int8 step timeline for one recording."""
+    checks = {}
+    for name, live, whole, final_text in (
+        ("baseline", baseline_live, baseline_whole, result["baseline"]),
+        ("candidate", candidate_live, candidate_whole, result["candidate"]),
+    ):
+        same_shape = live["logits"].shape == whole.shape
+        checks[name] = {
+            "equals_whole_file": bool(same_shape and np.array_equal(live["logits"], whole)),
+            "max_abs_diff_whole_file": float(np.abs(live["logits"] - whole).max())
+            if same_shape and whole.size
+            else (0.0 if same_shape else float("inf")),
+            "incremental_equals_final": live["transcript"] == final_text,
+            "latency_ms": [step["latency_ms"] for step in live["steps"]],
+        }
+    timeline = []
+    for b, c in zip(baseline_live["steps"], candidate_live["steps"]):
+        timeline.append(
+            {
+                "step": b["step"],
+                "audio_s": b["audio_s"],
+                "final": b["final"],
+                "baseline": b["emitted"],
+                "candidate": c["emitted"],
+                "baseline_ms": b["latency_ms"],
+                "candidate_ms": c["latency_ms"],
+                "differs": b["emitted"] != c["emitted"],
+            }
+        )
+    differing = [row for row in timeline if row["differs"]]
+    checks["step_counts"] = [len(baseline_live["steps"]), len(candidate_live["steps"])]
+    checks["timeline"] = timeline
+    checks["steps_differing"] = len(differing)
+    checks["first_difference_s"] = differing[0]["audio_s"] if differing else None
+    return checks
+
+
+def _latency_stats(values: list[float], step_ms: float) -> dict:
+    if not values:
+        return {"mean_ms": 0.0, "p95_ms": 0.0, "max_ms": 0.0, "real_time_factor": 0.0}
+    array = np.asarray(values)
+    return {
+        "mean_ms": float(array.mean()),
+        "p95_ms": float(np.percentile(array, 95)),
+        "max_ms": float(array.max()),
+        "real_time_factor": float(array.mean() / step_ms),
+    }
+
+
+def summarize_streaming(results: list[dict], step_ms: float) -> dict:
+    """Pooled streaming checks and latency, per bundle."""
+    summary = {"step_ms": step_ms}
+    for name in ("baseline", "candidate"):
+        checks = [r["streaming"][name] for r in results]
+        summary[name] = {
+            "equals_whole_file": sum(c["equals_whole_file"] for c in checks),
+            "incremental_equals_final": sum(c["incremental_equals_final"] for c in checks),
+            **_latency_stats([ms for c in checks for ms in c["latency_ms"]], step_ms),
+        }
+    summary["steps"] = sum(len(r["streaming"]["timeline"]) for r in results)
+    summary["steps_differing"] = sum(r["streaming"]["steps_differing"] for r in results)
+    summary["recordings_differing"] = sum(
+        r["streaming"]["steps_differing"] > 0 for r in results
+    )
+    return summary
+
+
+# --------------------------------------------------------------------------------------
 # HTML report
 # --------------------------------------------------------------------------------------
 
@@ -200,6 +361,7 @@ CSS = """
 .cmp th, .cmp td { border-bottom:1px solid var(--line); padding:4px 8px; text-align:right;
                    font-variant-numeric:tabular-nums; white-space:nowrap; }
 .cmp th:first-child, .cmp td:first-child { text-align:left; }
+.cmp th { white-space:normal; vertical-align:bottom; }
 .cmp tr.total td { font-weight:600; border-top:2px solid var(--line); }
 .cmp .bad { color:var(--wrong); font-weight:600; }
 .cmp .good { color:var(--ok); }
@@ -222,6 +384,13 @@ CSS = """
 .cmp .ctx { font:17px "Noto Naskh Arabic", "Amiri", serif; }
 .cmp mark { background:var(--pair); color:inherit; }
 .cmp audio { height:32px; vertical-align:middle; }
+.cmp table.timeline { width:auto; margin:6px 0 4px 118px; }
+.cmp table.timeline td { vertical-align:middle; }
+.cmp table.timeline td.ph { text-align:right; white-space:normal; min-width:140px; }
+.cmp table.timeline tr.diff td { background:var(--pair); }
+.cmp details details { background:transparent; padding:0; margin:6px 0 0; }
+.cmp .tag { font-size:11px; color:var(--muted); border:1px solid var(--line);
+            border-radius:3px; padding:0 4px; margin-left:4px; }
 """
 
 
@@ -285,12 +454,14 @@ def render_html(
     baseline_name: str,
     candidate_name: str,
     waves: list[np.ndarray | None] | None = None,
+    streaming: dict | None = None,
 ) -> str:
+    """The report page; ``streaming`` is ``summarize_streaming``'s output in streaming mode."""
     waves = waves or [None] * len(results)
     b, c = html.escape(baseline_name), html.escape(candidate_name)
     out = [
         f'<div class="cmp"><style>{CSS}</style>',
-        f"<h1>{b} vs {c}: phonemes</h1>",
+        f"<h1>{b} vs {c}: phonemes{', live streaming' if streaming else ''}</h1>",
         f'<p class="muted">{summary["recordings"]} recordings from the held-out test moshafs. '
         f"Greedy CTC decoding of the phonemes head only. PER uses the training convention "
         f"(Levenshtein distance / reference length, pooled).</p>",
@@ -299,34 +470,58 @@ def render_html(
         '<span class="t wrong">ب</span> differs from the reference &nbsp; '
         '<span class="t gap">·</span> the other bundle has extra phonemes here &nbsp; '
         "Diacritics are shown on ◌. Hover a tile for its Unicode name.</p>",
+    ]
+    if streaming:
+        out.append(_streaming_summary_html(streaming, summary["recordings"], b, c))
+    out.append(
         "<table><tr><th>recording</th><th>moshaf</th><th>seconds</th>"
         f"<th>PER {b}</th><th>PER {c}</th><th>{b}↔{c} edits</th>"
-        "<th>frame agreement</th><th>max |Δlogit|</th></tr>",
-    ]
+        "<th>frame agreement</th><th>max |Δlogit|</th>"
+        + ("<th>steps differing</th><th>first at (s)</th>" if streaming else "")
+        + "</tr>"
+    )
     for rec, res in zip(recordings, results):
         edits_cls = "bad" if res["pair_distance"] else "good"
+        extra = ""
+        if streaming:
+            st = res["streaming"]
+            first = st["first_difference_s"]
+            extra = (
+                f'<td class="{"bad" if st["steps_differing"] else "good"}">'
+                f'{st["steps_differing"]} / {len(st["timeline"])}</td>'
+                f'<td>{"–" if first is None else f"{first:.2f}"}</td>'
+            )
         out.append(
             f'<tr><td><a href="#r{html.escape(rec["id"])}">{html.escape(rec["id"])}</a></td>'
             f'<td>{html.escape(str(rec["moshaf_id"]))}</td><td>{rec["seconds"]:.1f}</td>'
             f'{_fmt_per(res["baseline_per"], res["candidate_per"])}'
             f'{_fmt_per(res["candidate_per"], res["baseline_per"])}'
             f'<td class="{edits_cls}">{res["pair_distance"]}</td>'
-            f'<td>{res["frame_agreement"]:.2%}</td><td>{res["max_abs_logit_diff"]:.2f}</td></tr>'
+            f'<td>{res["frame_agreement"]:.2%}</td><td>{res["max_abs_logit_diff"]:.2f}</td>'
+            f"{extra}</tr>"
         )
     s = summary
+    extra = ""
+    if streaming:
+        extra = f'<td>{streaming["steps_differing"]} / {streaming["steps"]}</td><td></td>'
     out.append(
         f'<tr class="total"><td>all ({s["identical"]}/{s["recordings"]} identical)</td><td></td><td></td>'
         f'{_fmt_per(s["baseline_per"], s["candidate_per"])}'
         f'{_fmt_per(s["candidate_per"], s["baseline_per"])}'
         f'<td>{s["pair_edits"]} / {s["decoded_phonemes"]}</td>'
-        f'<td>{s["frame_agreement"]:.2%}</td><td>{s["max_abs_logit_diff"]:.2f}</td></tr></table>'
+        f'<td>{s["frame_agreement"]:.2%}</td><td>{s["max_abs_logit_diff"]:.2f}</td>'
+        f"{extra}</tr></table>"
     )
 
     for rec, res, wave in zip(recordings, results, waves):
         marks = row_marks(res)
         state = "identical" if res["identical"] else f'{res["pair_distance"]} edits'
+        stepped = streaming and res["streaming"]["steps_differing"]
+        if streaming:
+            state += f' · {res["streaming"]["steps_differing"]} steps differ'
+        is_open = not res["identical"] or stepped
         out.append(
-            f'<details id="r{html.escape(rec["id"])}"{"" if res["identical"] else " open"}>'
+            f'<details id="r{html.escape(rec["id"])}"{" open" if is_open else ""}>'
             f'<summary>{html.escape(rec["id"])} · {rec["seconds"]:.1f} s · {state} · '
             f'PER {res["baseline_per"]:.4f} / {res["candidate_per"]:.4f}</summary>'
             f'<div class="row"><span class="label">audio</span>{_audio_tag(wave)}</div>'
@@ -347,9 +542,70 @@ def render_html(
                     f'{html.escape(e["context_after"])}…</bdi></li>'
                 )
             out.append("</ul>")
+        if streaming:
+            out.append(_timeline_html(res["streaming"], b, c))
         out.append("</details>")
     out.append("</div>")
     return "\n".join(out)
+
+
+def _check_cell(count: int, total: int) -> str:
+    cls = "good" if count == total else "bad"
+    return f'<td class="{cls}">{"✓" if count == total else "✗"} {count}/{total}</td>'
+
+
+def _streaming_summary_html(streaming: dict, recordings: int, b: str, c: str) -> str:
+    """How the stream was fed, the streaming checks, and step latency per bundle."""
+    lo, hi = streaming["chunk_ms"]
+    rows = []
+    for label, key in ((b, "baseline"), (c, "candidate")):
+        s = streaming[key]
+        rows.append(
+            f"<tr><td>{label}</td>"
+            f'{_check_cell(s["equals_whole_file"], recordings)}'
+            f'{_check_cell(s["incremental_equals_final"], recordings)}'
+            f'<td>{s["mean_ms"]:.1f}</td><td>{s["p95_ms"]:.1f}</td><td>{s["max_ms"]:.1f}</td>'
+            f'<td>{s["real_time_factor"]:.3f}</td></tr>'
+        )
+    return (
+        f'<p class="muted">Audio is fed like the microphone app does: in random pieces of '
+        f"{lo:g}–{hi:g} ms, identical for both bundles. Each {streaming['step_ms']:.0f} ms step runs "
+        f"as soon as its audio has arrived, and phonemes are decoded as they come "
+        f"(<code>collapse_carry</code>). <b>stream = whole file</b>: the streamed logits are "
+        f"bit-identical to feeding the whole recording at once. <b>incremental = final</b>: the "
+        f"phonemes shown step by step add up to the final transcript. Latency is per step "
+        f"(mel + pre-encode + encoder) on <b>this machine's CPU, not a phone</b>; real-time factor "
+        f"= mean step time / {streaming['step_ms']:.0f} ms.</p>"
+        "<table><tr><th>bundle</th><th>stream = whole file</th><th>incremental = final</th>"
+        "<th>mean ms/step</th><th>p95 ms</th><th>max ms</th><th>real-time factor</th></tr>"
+        + "".join(rows)
+        + "</table>"
+    )
+
+
+def _timeline_html(streaming: dict, b: str, c: str) -> str:
+    """One row per step: when it ran, what each bundle emitted, and how long it took."""
+    rows = []
+    for row in streaming["timeline"]:
+        tag = ' <span class="tag">flush</span>' if row["final"] else ""
+        rows.append(
+            f'<tr class="{"diff" if row["differs"] else ""}">'
+            f'<td>{row["audio_s"]:.2f}{tag}</td><td>{row["step"]}</td>'
+            f'<td class="ph">{_snippet(row["baseline"])}</td>'
+            f'<td class="ph">{_snippet(row["candidate"])}</td>'
+            f'<td>{row["baseline_ms"]:.0f}</td><td>{row["candidate_ms"]:.0f}</td></tr>'
+        )
+    differing = streaming["steps_differing"]
+    first = streaming["first_difference_s"]
+    note = f", first at {first:.2f} s" if first is not None else ""
+    return (
+        f'<details{" open" if differing else ""}><summary>Step timeline: '
+        f'{len(streaming["timeline"])} steps, {differing} differ{note}</summary>'
+        '<table class="timeline"><tr><th>audio fed (s)</th><th>step</th>'
+        f"<th>{b} emitted</th><th>{c} emitted</th><th>ms {b}</th><th>ms {c}</th></tr>"
+        + "".join(rows)
+        + "</table></details>"
+    )
 
 
 def print_console(
@@ -459,6 +715,39 @@ def sample_test_recordings(
     return recordings
 
 
+def print_streaming_console(
+    recordings: list[dict], results: list[dict], streaming: dict, baseline: str, candidate: str
+) -> None:
+    n = len(results)
+    print(f"\nLive streaming ({streaming['chunk_ms'][0]:g}–{streaming['chunk_ms'][1]:g} ms pieces)")
+    print(
+        f"{'bundle':14} {'stream=whole':>13} {'incr=final':>11} {'mean ms':>8} "
+        f"{'p95 ms':>7} {'max ms':>7} {'RTF':>6}"
+    )
+    for name, key in ((baseline, "baseline"), (candidate, "candidate")):
+        s = streaming[key]
+        print(
+            f"{name:14} {s['equals_whole_file']:>9}/{n:<3} {s['incremental_equals_final']:>7}/{n:<3} "
+            f"{s['mean_ms']:8.1f} {s['p95_ms']:7.1f} {s['max_ms']:7.1f} {s['real_time_factor']:6.3f}"
+        )
+    print(
+        f"{streaming['steps_differing']}/{streaming['steps']} steps emitted different phonemes, "
+        f"in {streaming['recordings_differing']}/{n} recordings. "
+        "(Latency is this machine's CPU, not a phone.)"
+    )
+    for rec, res in zip(recordings, results):
+        rows = [row for row in res["streaming"]["timeline"] if row["differs"]]
+        if not rows:
+            continue
+        print(f"\n--- {rec['id']}: steps that differ")
+        for row in rows:
+            flush = " (flush)" if row["final"] else ""
+            print(
+                f"  t={row['audio_s']:6.2f}s step {row['step']:3d}{flush}: "
+                f"{baseline} [{row['baseline']}]  {candidate} [{row['candidate']}]"
+            )
+
+
 def make_backend(artifacts: Path, manifest: dict, bundle: str):
     from .streaming_driver import LiteRtBackend, OnnxBackend
 
@@ -488,12 +777,21 @@ def main() -> int:
     parser.add_argument("--vocab", type=Path, default=Path("vocab_streaming/vocab.json"))
     parser.add_argument("--output-dir", type=Path, default=None)
     parser.add_argument("--no-audio", action="store_true", help="Leave audio out of the HTML.")
+    parser.add_argument(
+        "--streaming",
+        action="store_true",
+        help="Feed audio in random pieces like the microphone app, and time every step.",
+    )
+    parser.add_argument("--min-chunk-ms", type=float, default=10.0)
+    parser.add_argument("--max-chunk-ms", type=float, default=500.0)
     args = parser.parse_args()
 
-    from .streaming_driver import StreamingGeometry, load_manifest, stream_waveform
+    from .streaming_driver import load_manifest, stream_waveform
     from .validate import _load_audio
 
-    output_dir = args.output_dir or args.artifacts / "compare"
+    output_dir = args.output_dir or args.artifacts / (
+        "compare_streaming" if args.streaming else "compare"
+    )
     output_dir.mkdir(parents=True, exist_ok=True)
     manifest = load_manifest(args.artifacts)
     geometry = StreamingGeometry.from_json(manifest["geometry"])
@@ -505,35 +803,65 @@ def main() -> int:
 
     recordings = sample_test_recordings(args.train_config, args.num_recordings, args.seed)
     results, waves = [], []
+    chunk_range = (
+        max(1, round(args.min_chunk_ms * geometry.sample_rate / 1000)),
+        max(1, round(args.max_chunk_ms * geometry.sample_rate / 1000)),
+    )
     for index, rec in enumerate(recordings, 1):
         wave = _load_audio(io.BytesIO(rec["audio_bytes"]))
         base_logits = stream_waveform(baseline, geometry, wave)[LEVEL]
         cand_logits = stream_waveform(candidate, geometry, wave)[LEVEL]
-        res = compare_recording(base_logits, cand_logits, rec["reference"], id_to_token)
+        if args.streaming:
+            # The same pieces for both bundles, and the same pieces on every rerun.
+            rng = np.random.default_rng([args.seed, index])
+            sizes = chunk_sizes(len(wave), rng, *chunk_range)
+            base_live = stream_live(baseline, geometry, wave, sizes, id_to_token)
+            cand_live = stream_live(candidate, geometry, wave, sizes, id_to_token)
+            res = compare_recording(
+                base_live["logits"], cand_live["logits"], rec["reference"], id_to_token
+            )
+            res["streaming"] = streaming_checks(
+                base_live, cand_live, base_logits, cand_logits, res
+            )
+        else:
+            res = compare_recording(base_logits, cand_logits, rec["reference"], id_to_token)
         results.append(res)
         waves.append(None if args.no_audio else wave)
-        print(
-            f"  {index}/{len(recordings)} {rec['id']}: "
-            f"{'identical' if res['identical'] else str(res['pair_distance']) + ' edits'}",
-            flush=True,
-        )
+        state = "identical" if res["identical"] else f"{res['pair_distance']} edits"
+        if args.streaming:
+            state += f", {res['streaming']['steps_differing']} steps differ"
+        print(f"  {index}/{len(recordings)} {rec['id']}: {state}", flush=True)
 
     summary = summarize(results)
     print_console(recordings, results, summary, args.baseline, args.candidate)
+    streaming = None
+    if args.streaming:
+        step_ms = geometry.chunk_frames * geometry.hop_length * 1000 / geometry.sample_rate
+        streaming = {
+            **summarize_streaming(results, step_ms),
+            "chunk_ms": [args.min_chunk_ms, args.max_chunk_ms],
+        }
+        print_streaming_console(recordings, results, streaming, args.baseline, args.candidate)
 
-    report = render_html(recordings, results, summary, args.baseline, args.candidate, waves)
-    (output_dir / "report.html").write_text(
+    suffix = "_streaming" if args.streaming else ""
+    report = render_html(
+        recordings, results, summary, args.baseline, args.candidate, waves, streaming
+    )
+    report_path = output_dir / f"report{suffix}.html"
+    results_path = output_dir / f"results{suffix}.json"
+    report_path.write_text(
         "<!doctype html><meta charset='utf-8'><title>Bundle comparison</title>" + report,
         encoding="utf-8",
     )
     meta = [{k: v for k, v in rec.items() if k != "audio_bytes"} for rec in recordings]
-    (output_dir / "results.json").write_text(
+    results_path.write_text(
         json.dumps(
             {
                 "baseline": args.baseline,
                 "candidate": args.candidate,
                 "seed": args.seed,
                 "summary": summary,
+                "streaming": streaming,
                 "recordings": [{**m, **r} for m, r in zip(meta, results)],
             },
             indent=2,
@@ -541,7 +869,7 @@ def main() -> int:
         ),
         encoding="utf-8",
     )
-    print(f"\nWrote {output_dir / 'report.html'} and {output_dir / 'results.json'}")
+    print(f"\nWrote {report_path} and {results_path}")
     return 0
 
 
