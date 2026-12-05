@@ -141,6 +141,21 @@ The `per` check has **never been executed**, since `train_streaming` needs packa
 Only `constant_lookahead_delay=0` checkpoints can be exported; c2 and c5 are rejected with an error, because their last chunk's output
 width differs.
 
+### Comparing two bundles by eye
+
+`compare_bundles` runs two bundles (LiteRT fp32 and int8 by default) on a few recordings from the held-out test moshafs and compares only the
+**phonemes** head. It streams just the sampled clips. The reference is rebuilt from the Uthmani text the same way training labels are, and PER
+follows the training convention.
+
+```bash
+uv run python -m prepare_quran_dataset.fastconformer_export.compare_bundles \
+    --artifacts exports/base-v1 --num-recordings 20 [--baseline litert/fp32 --candidate onnx/int8]
+```
+
+It writes `compare/report.html`: a summary table, then per recording an audio player and Reference / baseline / candidate as phoneme tiles,
+with differences between the bundles filled yellow and errors against the reference outlined red. It also writes `compare/results.json` and
+prints a console summary. Section 6 of the Colab notebook runs it and shows the report inline.
+
 ## Later: on-device benchmark
 
 Not started. Each item below is needed before numbers can be collected.
