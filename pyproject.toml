@@ -39,7 +39,15 @@ classifiers = [
 
 # Optional dependencies
 [tool.pytest.ini_options]
-testpaths = ["tests/test_fastconformer_mask_golden.py"]
+testpaths = [
+  "tests/test_fastconformer_mask_golden.py",
+  "tests/test_ctc_decoding.py",
+  "tests/test_streaming_processor.py",
+]
+# The package cannot be pip-installed where python < 3.14 (see requires-python), so
+# pytest would not find `prepare_quran_dataset` at all. "." also puts train_streaming
+# in reach, which un-skips the canonical-decoder comparison.
+pythonpath = ["src", "."]
 
 [project.optional-dependencies]
 
@@ -73,11 +81,18 @@ annotate = [
 
 test_streaming = [
   "gradio>=6.20.0",
+  "soxr", # the mic app's stateful chunk resampler; was relied on transitively via librosa
 ]
 litert = [
     "ai-edge-litert>=2.1.5",
     "ai-edge-quantizer>=0.7.0",
     "litert-torch>=0.9.1",
+    "torchao>=0.18.0", # 0.17 fails to import on Python 3.14, which breaks litert_torch
+]
+onnx = [
+    "onnx>=1.22.0",
+    "onnxruntime>=1.23.0",
+    "onnxscript>=0.5.0",
 ]
 nemo = [
     "nemo-toolkit[asr]>=2.1.0",
