@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.14.*"
 resolution-markers = [
     "sys_platform == 'win32'",
@@ -38,45 +38,48 @@ wheels = [
 ]
 
 [[package]]
-name = "ai-edge-litert"
-version = "2.1.5"
+name = "ai-edge-litert-nightly"
+version = "2.5.0.dev20261203"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "backports-strenum" },
     { name = "flatbuffers" },
+    { name = "ml-dtypes" },
     { name = "numpy" },
     { name = "protobuf" },
     { name = "tqdm" },
     { name = "typing-extensions" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5e/51/34f0ad0def8b15093d602ca6904b129d3ab242ae4711c872190d5c95c010/ai_edge_litert-2.1.5-cp314-cp314-macosx_12_0_arm64.whl", hash = "sha256:597ea79f947452c79ca7e9dd7abfedad6179302851df4a4bb4c755069a2f5ffe", size = 9712496, upload-time = "2026-05-15T23:34:21.36Z" },
-    { url = "https://files.pythonhosted.org/packages/42/43/2b8ef317dca3096372cbf820aa5a3a6c8857dad67f31840a1e17a951e2d3/ai_edge_litert-2.1.5-cp314-cp314-manylinux_2_27_aarch64.whl", hash = "sha256:41d2e8267f047ed14f14a5ff4e0f677a9c5143dd17a36991513f8cc5ef580a3b", size = 12867899, upload-time = "2026-05-15T23:11:26.584Z" },
-    { url = "https://files.pythonhosted.org/packages/c2/d5/9640952de755409c84e09eec5d107675c59fe4f4859391464275eb2c3db6/ai_edge_litert-2.1.5-cp314-cp314-manylinux_2_27_x86_64.whl", hash = "sha256:4fa10d99b2f8647678850684d31075fbb304f50535d5788c2ca93e273ce727a8", size = 17570849, upload-time = "2026-05-15T23:05:37.981Z" },
-    { url = "https://files.pythonhosted.org/packages/0d/d4/0843e5a41bf71eb99ccd1e54714485df527bec19e8c8e679e1395176345d/ai_edge_litert-2.1.5-cp314-cp314-win_amd64.whl", hash = "sha256:14b35558bfce76146046cc2fc647f3fde97146e8b7622ea7fb02e85ac16cd906", size = 18380722, upload-time = "2026-05-15T23:39:29.365Z" },
+    { url = "https://files.pythonhosted.org/packages/44/a5/23f10ae956ae3ce041248122172a2db30dbf99b1e9e6c1395c0966de41ce/ai_edge_litert_nightly-2.5.0.dev20261203-cp314-cp314-macosx_12_0_arm64.whl", hash = "sha256:938263359c763d49a3170a2b49011af9ca4979701707629777500673dfaf8b5f", size = 10393999, upload-time = "2026-12-04T05:03:33.753Z" },
+    { url = "https://files.pythonhosted.org/packages/42/87/5bc9a4fc2276e6aae283bafc50b6a7579f1ab5f4b1fe0bfc3d8a3a8f5652/ai_edge_litert_nightly-2.5.0.dev20261203-cp314-cp314-manylinux_2_27_aarch64.whl", hash = "sha256:6b597c2426eeea7999f9d581a610c1c0eff9a48f72a716a782649e2685efbd2f", size = 16588739, upload-time = "2026-12-04T04:54:48.159Z" },
+    { url = "https://files.pythonhosted.org/packages/de/bc/c3dbed748a594d1acf59e3ef108fb677654e1aacde9c2dc853c5475f5d16/ai_edge_litert_nightly-2.5.0.dev20261203-cp314-cp314-manylinux_2_27_x86_64.whl", hash = "sha256:02f9fcafa261ee85650b0a4d3249cc84db41b8b5675acf7cbfb8a8bb9f7c4a2d", size = 19468401, upload-time = "2026-12-04T04:44:39.919Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/6a/cc3c23fe00ad4d3f0235293659ecd1f8a3beb6b22cf354d92fd44f1e2eb8/ai_edge_litert_nightly-2.5.0.dev20261203-cp314-cp314-win_amd64.whl", hash = "sha256:c25d5d3c11ca8b354df513ebe5e422d11170019c2858d0202b32415f3976bd59", size = 19453344, upload-time = "2026-12-04T04:33:02.946Z" },
+    { url = "https://files.pythonhosted.org/packages/7d/5b/d62e5534460958b6ce4eb0013459f6d4e16fea4c07d7972b04443f66ade3/ai_edge_litert_nightly-2.5.0.dev20261203-cp314-cp314-win_arm64.whl", hash = "sha256:8d7e6a0ddfba3bc5eb08560381713002250fc35e6637fa34f3139f0731af703f", size = 10089810, upload-time = "2026-12-04T04:33:04.902Z" },
 ]
 
 [package.optional-dependencies]
 model-utils = [
     { name = "lark" },
-    { name = "ml-dtypes" },
     { name = "xdsl" },
 ]
 
 [[package]]
-name = "ai-edge-quantizer"
-version = "0.7.0"
+name = "ai-edge-quantizer-nightly"
+version = "0.10.1.dev20261113"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "absl-py" },
-    { name = "ai-edge-litert" },
+    { name = "ai-edge-litert-nightly" },
     { name = "immutabledict" },
+    { name = "litert-lm-builder" },
     { name = "ml-dtypes" },
     { name = "numpy" },
+    { name = "scipy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/23/2b/75ff290c4cf115bb1decadcc94690076709d395451fdd04917e14106456a/ai_edge_quantizer-0.7.0.tar.gz", hash = "sha256:e1e7345f8c0f881fa99457214611fbb3abe24da8c1e6a504d42501cdf2b9f2cc", size = 215963, upload-time = "2026-05-16T01:41:31.79Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ea/5a/b0d01576e16625c43aeb665d20b3c6ae94dc63485b98a993441a428b4cf3/ai_edge_quantizer_nightly-0.10.1.dev20261113.tar.gz", hash = "sha256:818a6fd77e5ac089fcd44dd7a74f87825629c14a05a18b1de11dd06b9d2d075a", size = 273106, upload-time = "2026-11-13T00:12:18.218Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a7/37/960f28942c60770af242b5b965109533dfce81374e401ba98c5c0f0d6540/ai_edge_quantizer-0.7.0-py3-none-any.whl", hash = "sha256:b9dd4a3c23ed0e71efc0b3381461826a30bc5d0165f65ff335d0a2ed73ae8934", size = 419316, upload-time = "2026-05-16T01:41:33.646Z" },
+    { url = "https://files.pythonhosted.org/packages/7f/9f/284f9d84967e2e52be75adb48aae476e538087f45c400e789c208d0de082/ai_edge_quantizer_nightly-0.10.1.dev20261113-py3-none-any.whl", hash = "sha256:67578477a17c21ea233d72447f2e0dc5f4f15a52a91fdc1d012f4840a1135d3f", size = 483711, upload-time = "2026-11-13T00:12:16.327Z" },
 ]
 
 [[package]]
@@ -1785,7 +1788,7 @@ wheels = [
 
 [[package]]
 name = "litert-converter"
-version = "0.2.0"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "backports-strenum" },
@@ -1799,40 +1802,76 @@ dependencies = [
     { name = "xdsl" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ef/a4/d8b7d5161a71942c889e835918394478dc1dc4c4c3f8ad6ab3525bdf77bc/litert_converter-0.2.0-cp314-cp314-macosx_12_0_arm64.whl", hash = "sha256:0bb60d839d654b5c7600319a737ee600a1b73ed89ee0ae5039c91cf420821cc7", size = 100563796, upload-time = "2026-05-16T12:19:32.603Z" },
-    { url = "https://files.pythonhosted.org/packages/f6/ee/db405ebd9c4de8c1129be6d342ede0d69a62135f8b9297b3973a58728dcd/litert_converter-0.2.0-cp314-cp314-manylinux_2_27_x86_64.whl", hash = "sha256:ba7bf06310fe18760536d943f0ea5a3bd4b321cccc459a98e69869d7e5ff4cc4", size = 117555032, upload-time = "2026-05-16T08:59:05.106Z" },
+    { url = "https://files.pythonhosted.org/packages/58/90/1a6a227301335ab9480a4fc52f1699c239cf6d767ec2c6a9db8ede4ee2f2/litert_converter-0.5.0-cp314-cp314-macosx_12_0_arm64.whl", hash = "sha256:ea9b7536224619f9750b63db908d03d3a21026c4d587918b81ae6da8c251321a", size = 63029416, upload-time = "2026-10-12T20:31:34.626Z" },
+    { url = "https://files.pythonhosted.org/packages/06/e3/775ccf2e64472e9cd4bdf71a071162f3fe67d119e5bfc79be8a612de03d8/litert_converter-0.5.0-cp314-cp314-manylinux_2_27_x86_64.whl", hash = "sha256:05d22191bad82e01d20ff9e8fe1f97268a5e04425d102d9a1fc7c580f1770fc8", size = 70401657, upload-time = "2026-10-12T18:15:51.81Z" },
 ]
 
 [[package]]
 name = "litert-lm-builder"
-version = "0.14.0"
+version = "0.19.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "absl-py" },
     { name = "flatbuffers" },
+    { name = "numpy" },
     { name = "protobuf" },
     { name = "tomli" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e9/0f/de795cfb1915075158d38d6dc7f11b1202a18a58dd24e31e7cb842f471f2/litert_lm_builder-0.14.0-py3-none-any.whl", hash = "sha256:c1d99841f7ed56d4e28c7b120fda240c0882eb4dbe746962ffe36f97b12dc6aa", size = 30661, upload-time = "2026-07-01T23:10:53.121Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/b9/d960757b0c1fe3d0a460ee07746f3eab06d280b0d989db4faf8b58b89905/litert_lm_builder-0.19.2-py3-none-any.whl", hash = "sha256:6aa59b1989c3af189c55d553a56dd46e9c7bf16edceea096cb378f3c5c30f7f4", size = 121954, upload-time = "2026-11-13T00:02:51.703Z" },
 ]
 
 [[package]]
-name = "litert-torch"
-version = "0.9.1"
+name = "litert-lm-builder-nightly"
+version = "0.21.0.dev20261203"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "absl-py" },
-    { name = "ai-edge-litert", extra = ["model-utils"] },
-    { name = "ai-edge-quantizer" },
+    { name = "flatbuffers" },
+    { name = "numpy" },
+    { name = "protobuf" },
+    { name = "tomli" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/cd/1f/8f4c8cf30931ea24ff5c1245f6b5ce97f5ae12a969c91aa821bbdce2f73d/litert_lm_builder_nightly-0.21.0.dev20261203-py3-none-any.whl", hash = "sha256:260fa3e0d993d9e8204da5d1e866c5f8a63a460fc41edd2cfe7ac939bdd71771", size = 126298, upload-time = "2026-12-04T00:13:13.237Z" },
+]
+
+[[package]]
+name = "litert-quantizer-nightly"
+version = "0.13.0.dev20261205"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "absl-py" },
+    { name = "ai-edge-litert-nightly" },
+    { name = "immutabledict" },
+    { name = "litert-lm-builder-nightly" },
+    { name = "ml-dtypes" },
+    { name = "numpy" },
+    { name = "scipy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ac/e9/daf36ab2496dc77bca6ca47d088c416f5548f3c67db11ff815b0f206f6dc/litert_quantizer_nightly-0.13.0.dev20261205.tar.gz", hash = "sha256:449299f317495a6f0c1f0b4b879f7a49c2a2d6a1355942296cdeaf3434edea99", size = 337795, upload-time = "2026-12-05T00:11:16.125Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/73/93/891d36b31161b6a45252960aa8c21663db36f12550aa4b6d82343ecef612/litert_quantizer_nightly-0.13.0.dev20261205-py3-none-any.whl", hash = "sha256:388057be534e5be3ca0dcf7a168dea1a54e64b65b4822245e1a50f6965ab98d9", size = 552072, upload-time = "2026-12-05T00:11:14.55Z" },
+]
+
+[[package]]
+name = "litert-torch-nightly"
+version = "0.11.0.dev20261205"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "absl-py" },
+    { name = "ai-edge-litert-nightly", extra = ["model-utils"] },
     { name = "fire" },
+    { name = "huggingface-hub" },
     { name = "jax" },
     { name = "jaxtyping" },
     { name = "kagglehub" },
     { name = "litert-converter" },
-    { name = "litert-lm-builder" },
+    { name = "litert-lm-builder-nightly" },
+    { name = "litert-quantizer-nightly" },
     { name = "multipledispatch" },
     { name = "numpy" },
+    { name = "pillow" },
     { name = "rich" },
     { name = "safetensors" },
     { name = "scipy" },
@@ -1841,9 +1880,10 @@ dependencies = [
     { name = "torch" },
     { name = "torchao" },
     { name = "transformers" },
+    { name = "typer" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1e/f2/b9b8cf70b0af634e18e3938dd10c8e6da0ecde5f7473f503a4dfd560e2ed/litert_torch-0.9.1-py3-none-any.whl", hash = "sha256:fc69c07cfca7fe24b19dac95f99f3f506e47fe352fe11f569fdfbfa8fe28b7b8", size = 575837, upload-time = "2026-05-19T01:35:49.497Z" },
+    { url = "https://files.pythonhosted.org/packages/21/8b/cb56a9dc6f073b1611ef84e9b350b421b628881bccb082e74b3d66640321/litert_torch_nightly-0.11.0.dev20261205-py3-none-any.whl", hash = "sha256:83bd68009dc00783c0808731fb2a93075abdf6bce68768b9260d163e5e7b34a6", size = 1488892, upload-time = "2026-12-05T10:34:42.577Z" },
 ]
 
 [[package]]
@@ -2798,9 +2838,10 @@ annotate = [
     { name = "wandb" },
 ]
 litert = [
-    { name = "ai-edge-litert" },
-    { name = "ai-edge-quantizer" },
-    { name = "litert-torch" },
+    { name = "ai-edge-litert-nightly" },
+    { name = "ai-edge-quantizer-nightly" },
+    { name = "litert-torch-nightly" },
+    { name = "torchao" },
 ]
 nemo = [
     { name = "nemo-toolkit", extra = ["asr"] },
@@ -2820,8 +2861,8 @@ ui = [
 [package.metadata]
 requires-dist = [
     { name = "accelerate", marker = "extra == 'annotate'", specifier = ">=1.13" },
-    { name = "ai-edge-litert", marker = "extra == 'litert'", specifier = ">=2.1.5" },
-    { name = "ai-edge-quantizer", marker = "extra == 'litert'", specifier = ">=0.7.0" },
+    { name = "ai-edge-litert-nightly", marker = "extra == 'litert'", specifier = "==2.5.0.dev20261203" },
+    { name = "ai-edge-quantizer-nightly", marker = "extra == 'litert'" },
     { name = "audiomentations", marker = "extra == 'annotate'", specifier = ">=0.43.1" },
     { name = "beautifulsoup4", specifier = "==4.12.3" },
     { name = "datasets", extras = ["audio"], specifier = "==5.0.1" },
@@ -2832,7 +2873,7 @@ requires-dist = [
     { name = "huggingface-hub" },
     { name = "levenshtein", marker = "extra == 'annotate'", specifier = ">=0.27.1" },
     { name = "librosa", marker = "extra == 'annotate'", specifier = "==0.11.0" },
-    { name = "litert-torch", marker = "extra == 'litert'", specifier = ">=0.9.1" },
+    { name = "litert-torch-nightly", marker = "extra == 'litert'" },
     { name = "matplotlib", specifier = ">=3.11.0" },
     { name = "mutagen", specifier = "==1.47.0" },
     { name = "nemo-toolkit", extras = ["asr"], marker = "extra == 'nemo'", specifier = ">=2.1.0" },
@@ -2859,6 +2900,7 @@ requires-dist = [
     { name = "submitit", marker = "extra == 'annotate'", specifier = "==1.5.3" },
     { name = "tensorboard", marker = "extra == 'annotate'" },
     { name = "torch", marker = "extra == 'annotate'", specifier = ">=2.12.0" },
+    { name = "torchao", marker = "extra == 'litert'", specifier = ">=0.18.0" },
     { name = "torchaudio", marker = "extra == 'annotate'" },
     { name = "tqdm" },
     { name = "transformers", marker = "extra == 'annotate'", specifier = ">=5.9.0" },
@@ -3972,11 +4014,11 @@ wheels = [
 
 [[package]]
 name = "tabulate"
-version = "0.10.0"
+version = "0.9.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/46/58/8c37dea7bbf769b20d58e7ace7e5edfe65b849442b00ffcdd56be88697c6/tabulate-0.10.0.tar.gz", hash = "sha256:e2cfde8f79420f6deeffdeda9aaec3b6bc5abce947655d17ac662b126e48a60d", size = 91754, upload-time = "2026-03-04T18:55:34.402Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ec/fe/802052aecb21e3797b8f7902564ab6ea0d60ff8ca23952079064155d1ae1/tabulate-0.9.0.tar.gz", hash = "sha256:0095b12bf5966de529c0feb1fa08671671b3368eec77d7ef7ab114be2c068b3c", size = 81090, upload-time = "2022-10-06T17:21:48.54Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/99/55/db07de81b5c630da5cbf5c7df646580ca26dfaefa593667fc6f2fe016d2e/tabulate-0.10.0-py3-none-any.whl", hash = "sha256:f0b0622e567335c8fabaaa659f1b33bcb6ddfe2e496071b743aa113f8774f2d3", size = 39814, upload-time = "2026-03-04T18:55:31.284Z" },
+    { url = "https://files.pythonhosted.org/packages/40/44/4a5f08c96eb108af5cb50b41f76142f0afa346dfa99d5296fe7202a11854/tabulate-0.9.0-py3-none-any.whl", hash = "sha256:024ca478df22e9340661486f85298cff5f6dcdba14f3813e8830015b9ed1948f", size = 35252, upload-time = "2022-10-06T17:21:44.262Z" },
 ]
 
 [[package]]
@@ -4173,11 +4215,11 @@ wheels = [
 
 [[package]]
 name = "torchao"
-version = "0.17.0"
+version = "0.18.0"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/32/fe/a4036a8e80fa800c92dbcbf75f541cd4c106248b6b579db6dab1800f616a/torchao-0.17.0-cp310-abi3-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:87a418ce0ec064a821ceab83c921b501acef0ce9a6ccd1be358fcd16c3ae8c58", size = 3206172, upload-time = "2026-03-30T22:25:52.974Z" },
-    { url = "https://files.pythonhosted.org/packages/c9/37/ef37ca885265e5f79a168616767dd416a3cea1cc3b28bb6b503ce4a5b652/torchao-0.17.0-py3-none-any.whl", hash = "sha256:02eba449036715b9ae784fbaa1a6f97994bb7b0421ce92d1d5d1c08e5bd6d349", size = 1200680, upload-time = "2026-03-30T22:25:54.457Z" },
+    { url = "https://files.pythonhosted.org/packages/19/55/ed9ad98f0f09d5a1124d09830043d13a39e63539f9590d2bdb6d71cbc4a4/torchao-0.18.0-cp310-abi3-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:6540b148e40ba81cbd4de86392225a076a1591146e9cebb099b3b234ba9feebe", size = 3372585, upload-time = "2026-08-03T19:43:10.993Z" },
+    { url = "https://files.pythonhosted.org/packages/c4/4d/485477bb8f05bd501016059c6d8abd742f830cb1b24ab7704e086c7cc35a/torchao-0.18.0-py3-none-any.whl", hash = "sha256:5c2b4485341bf28b7fed2c4fc95b9f298e209f41685350f067de85527a05585e", size = 1369798, upload-time = "2026-08-03T19:43:12.649Z" },
 ]
 
 [[package]]

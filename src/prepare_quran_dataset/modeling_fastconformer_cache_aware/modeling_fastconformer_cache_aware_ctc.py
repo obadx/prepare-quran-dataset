@@ -394,7 +394,11 @@ class MuaalemConformerEncoder(ConformerEncoder):
                             f"(chunk_size={chunk_size}), so the left context "
                             f"spans whole chunks. Got {att_context_size}."
                         )
-                    if offset is not None:
+                    # ``offset`` is a runtime tensor, so ``.item()`` cannot be
+                    # traced by torch.export. Keep this eager check, but skip it
+                    # while tracing; streaming cache lengths advance by whole
+                    # chunks, so the offset stays aligned.
+                    if offset is not None and not torch.compiler.is_compiling():
                         if offset[0].item() % chunk_size != 0:
                             raise ValueError(
                                 f"`offset` i.e (max_cache_size - last_cache_size) has to be multiple of `chunk_size` got offset=`{offset[0].item()}`, chunk_size=(attn_context_size[1] + 1) = `{chunk_size}`."

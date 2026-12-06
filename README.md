@@ -19,6 +19,7 @@ Preparing and chunking quranic recitation dataset for Automatic Pronunciation Er
     * [Output](#pruning-output)
     * [Push to Hub](#pruning-push-to-hub)
     * [Advanced: Full Pipeline](#pruning-full-pipeline)
+* [FastConformer LiteRT Streaming Export](#fastconformer-litert-streaming-export)
 
 ## Description
 
@@ -468,4 +469,118 @@ accelerate launch train.py --push-to-hub
 # Full custom run
 accelerate launch train.py --config my_config.yml --push-to-hub
 ```
+
+---
+
+## FastConformer LiteRT Streaming Export
+
+`export_fastconformer_to_litert.py` exports the cache-aware FastConformer as
+streaming LiteRT models. The model graph keeps the attention and convolution
+caches as explicit inputs and outputs, so the same graph works for real-time
+chunking and for offline inference (offline simply loops over chunks).
+
+### Install
+
+The LiteRT dependencies use the nightly packages pinned in `pyproject.toml`.
+Install everything with:
+
+```bash
+uv sync --all-extras
+```
+
+### Export
+
+```bash
+uv run --extra nemo --extra litert python export_fastconformer_to_litert.py \
+    --model-id ./results-fastconformer-base-v1/checkpoint-2180265 \
+    --output-dir ./fastconformer-litert
+```
+
+Useful arguments:
+
+| Argument | Default | Description |
+|---|---|---|
+| `--model-id` | `results-fastconformer-base-v1/checkpoint-2180265` | HF model id or local checkpoint |
+| `--output-dir` | `./fastconformer-litert` | Output directory |
+| `--prefix` | `fastconformer` | Output filename prefix |
+
+### Outputs
+
+| File | Approx. size | Description |
+|---|---:|---|
+| `fastconformer_streaming_processor_f32.tflite` | 1.2 MB | fp32 log-mel processor, 8,680-sample input (8,560 chunk + 120 front pad), RFFT2D |
+| `fastconformer_streaming_f32.tflite` | 411 MB | fp32 streaming model |
+| `fastconformer_streaming_int8.tflite` | 115 MB | dynamic int8 weights, `pre_encode` kept fp32 |
+
+The script writes new `*_streaming_*` files. The old offline artifacts
+(`fastconformer_offline_*` and the 20 s processor) are left untouched.
+
+### Streaming interface
+
+| Input | Shape | Dtype |
+|---|---|---|
+| `mel` | `(1, 80, 57)` | float32 |
+| `cache_last_channel` | `(17, 1, 78, 512)` | float32 |
+| `cache_last_time` | `(17, 1, 512, 8)` | float32 |
+| `cache_last_channel_len` | `(1,)` | int32 |
+
+| Output | Shape |
+|---|---|
+| 11 CTC logits | `(1, 13, vocab_size)` |
+| encoder length | `(1,)` |
+| updated caches | same shapes as the cache inputs |
+
+The CTC output order follows `model.level_to_lm_head`. The export script prints
+the exact input/output signature after conversion.
+
+Chunking:
+
+- processor chunk: **8,560 samples + 120 front pad = 8,680 samples**
+- processor output: **55 mel frames**
+- middle chunks keep **52 frames**, advance **8,320 samples = 52 frames**
+- first model chunk: **8 zero mel frames + 49 real frames**
+- steady state: **5-frame overlap + 52 new frames**
+- total model input: **57 mel frames**
+- each step emits **13 encoder frames**
+
+The processor chunking follows the proven `StreamingProcessorMath` from
+`tests/test_streaming_processor.py` (`drop_start=2`, `drop_end=1`). The mel FFT
+is exported as `RFFT2D` + `COMPLEX_ABS`, which makes the full-chunk mel match
+the offline processor at about `1e-6`. The final partial chunk is padded to the
+fixed 8,680-sample input, so its final mel frame is the only remaining edge
+case. The 8-frame warm-up is only there to reuse one fixed-shape graph for the
+first chunk. The processor output is fp32 and the int8 model keeps the
+`pre_encode` subsampling front-end in fp32.
+
+### Validation
+
+Run the full qdat_bench comparison:
+
+```bash
+uv run --all-extras python tests/test_fastconformer_litert_parity.py
+```
+
+It runs all 159 qdat_bench samples through:
+
+- the PyTorch model,
+- the exported fp32 streaming model,
+- the exported int8 streaming model,
+
+with both greedy decoding and CTC beam search (`beam_size=30`). It also compares
+the exported streaming processor against the torch offline processor and reports
+the mel difference. The recognition metrics are for the **phonemes head only**.
+
+| Argument | Default | Description |
+|---|---|---|
+| `--num-samples` | `0` (all) | Positive value runs a random subset |
+| `--beam-size` | `30` | Beam search width |
+| `--no-beam` | off | Greedy decoding only |
+| `--print-samples` | off | Print the full per-sample table |
+| `--output-json` | `fastconformer-litert/qdat_bench_results.json` | JSON report path |
+
+The JSON contains per-sample greedy and beam results, decoded phoneme strings,
+pairwise edit distances, exact-match flags, and aggregate summaries.
+
+Full results and metric definitions are in
+[`docs/streaming_analysis.md`](docs/streaming_analysis.md).
 

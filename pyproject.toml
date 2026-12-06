@@ -40,6 +40,7 @@ classifiers = [
 # Optional dependencies
 [tool.pytest.ini_options]
 testpaths = ["tests/test_fastconformer_mask_golden.py"]
+pythonpath = ["src", "."]
 
 [project.optional-dependencies]
 
@@ -74,11 +75,24 @@ annotate = [
 test_streaming = [
   "gradio>=6.20.0",
 ]
+# Stable LiteRT stack, kept for reference.
+# litert = [
+#     "ai-edge-litert>=2.4.1",
+#     "ai-edge-quantizer>=0.10.1",
+#     "litert-torch>=0.10.0",
+# ]
 litert = [
-    "ai-edge-litert>=2.1.5",
-    "ai-edge-quantizer>=0.7.0",
-    "litert-torch>=0.9.1",
+    # 2.5.0.dev20261204 has no Linux x86_64 cp314 wheel; this is the last
+    # nightly that does.
+    "ai-edge-litert-nightly==2.5.0.dev20261203",
+    "ai-edge-quantizer-nightly",
+    "litert-torch-nightly",
+    "torchao>=0.18.0",
 ]
+
+# zipformer = [
+#     "icefall",
+# ]
 nemo = [
     "nemo-toolkit[asr]>=2.1.0",
     "pytorch-lightning>=2.6.5",
@@ -98,6 +112,7 @@ override-dependencies = ["xdsl>=0.40"]
 
 [tool.uv.sources]
 qdat-bench = { git = "https://github.com/obadx/qdat_bench.git" }
+icefall = { git = "https://github.com/k2-fsa/icefall.git" }
 
 [project.urls]
 Homepage = "https://github.com/obadx/prepare-quran-dataset"
