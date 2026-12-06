@@ -515,6 +515,18 @@ Useful arguments:
 The script writes new `*_streaming_*` files. The old offline artifacts
 (`fastconformer_offline_*` and the 20 s processor) are left untouched.
 
+### Push to Hugging Face
+
+```bash
+uv run --extra nemo --extra litert python export_fastconformer_to_litert.py \
+    --push-to-hub \
+    --repo-id obadx/muaalem-fastconformer-base-v1
+```
+
+`HF_TOKEN` is read from `.env`. The push uploads the processor, fp32 model,
+int8 model, and `LITERT_STREAMING.md`. Existing model weights and result files
+in the repo are not touched.
+
 ### Streaming interface
 
 | Input | Shape | Dtype |
@@ -580,6 +592,22 @@ the mel difference. The recognition metrics are for the **phonemes head only**.
 
 The JSON contains per-sample greedy and beam results, decoded phoneme strings,
 pairwise edit distances, exact-match flags, and aggregate summaries.
+
+### Update the HF model card
+
+The model card, QML v1 license, notice, and streaming analysis are updated by a
+separate script:
+
+```bash
+# inspect the generated README first
+uv run --all-extras python update_hf_model_repo.py --dry-run
+
+# upload README.md, LICENSE, NOTICE, and STREAMING_ANALYSIS.md
+uv run --all-extras python update_hf_model_repo.py
+```
+
+It uploads only documentation and license files; model weights and existing
+evaluation JSON files are preserved.
 
 Full results and metric definitions are in
 [`docs/streaming_analysis.md`](docs/streaming_analysis.md).

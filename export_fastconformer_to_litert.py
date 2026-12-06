@@ -47,6 +47,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_MODEL = os.path.join(
     SCRIPT_DIR, "results-fastconformer-base-v1/checkpoint-2180265"
 )
+DEFAULT_REPO_ID = "obadx/muaalem-fastconformer-base-v1"
 
 QUANTIZED_TYPES = {"INT8", "UINT8", "INT16", "UINT16", "FLOAT16"}
 
@@ -143,6 +144,106 @@ def print_signature(path: str, levels: list[str]) -> None:
     print(f"  level order: {levels}")
 
 
+def build_litert_card(
+    geo: StreamingGeometry,
+    levels: list[str],
+    model: FastConformerCacheAwareMultilevelCTC,
+) -> str:
+    """Build the small LiteRT model card uploaded with the artifacts."""
+    n_layers = len(model.encoder.layers)
+    d_model = model.encoder.d_model
+    last_time_cache = model.encoder.conv_context_size[0]
+
+    return f"""# LiteRT streaming exports
+
+All models in this repository are **full streaming** models. There is no
+offline graph. The caller keeps the attention/convolution caches between
+chunks; offline inference is simply the same streaming graph run over chunks.
+
+## Files
+
+| File | Contents |
+|---|---|
+| `fastconformer_streaming_processor_f32.tflite` | fp32 log-mel processor |
+| `fastconformer_streaming_f32.tflite` | fp32 streaming ASR model |
+| `fastconformer_streaming_int8.tflite` | dynamic-int8 streaming ASR model |
+
+The int8 model keeps the `pre_encode` subsampling front-end in fp32. The
+processor is also fp32.
+
+## Streaming interface
+
+| Input | Shape | Dtype |
+|---|---|---|
+| `mel` | `(1, {geo.features}, {geo.model_frames})` | float32 |
+| `cache_last_channel` | `({n_layers}, 1, {geo.last_channel_cache_size}, {d_model})` | float32 |
+| `cache_last_time` | `({n_layers}, 1, {d_model}, {last_time_cache})` | float32 |
+| `cache_last_channel_len` | `(1,)` | int32 |
+
+| Output | Shape |
+|---|---|
+| 11 CTC logits | `(1, {geo.encoder_frames}, vocab_size)` |
+| encoder length | `(1,)` int32 |
+| updated caches | same shapes as the cache inputs |
+
+Output order: `{", ".join(levels)}`.
+
+## Chunking
+
+- processor chunk: **{geo.processor_chunk} samples + {geo.processor_front_pad} front pad**
+- processor input: **{geo.processor_samples} samples**, **{geo.processor_frames} mel frames**
+- middle chunks keep **{geo.chunk_frames} frames**, advance **{geo.chunk_frames} frames**
+- first model chunk: **{geo.warmup_frames} zero mel frames + {geo.first_frames} real frames**
+- steady state: **{geo.overlap_frames}-frame overlap + {geo.chunk_frames} new frames**
+- model input: **{geo.model_frames} mel frames**
+- model output: **{geo.encoder_frames} encoder frames per step**
+
+## Limitations
+
+This release was trained and validated on the **phonemes** CTC head only.
+The other CTC heads are present in the graph but are not part of the trained
+release and should not be relied upon.
+
+## License
+
+QML v1. Commercial use is allowed subject to the license terms. See
+`LICENSE` in this repository.
+"""
+
+
+def push_to_hub(
+    files: list[str],
+    repo_id: str,
+    public: bool,
+) -> None:
+    """Upload exported LiteRT files to the Hugging Face Hub."""
+    from dotenv import load_dotenv
+    from huggingface_hub import HfApi
+
+    load_dotenv(os.path.join(SCRIPT_DIR, ".env"))
+    token = os.environ.get("HF_TOKEN")
+    if not token:
+        raise SystemExit("HF_TOKEN not found in .env; cannot push.")
+
+    api = HfApi(token=token)
+    user = api.whoami()
+    print(f"\nAuthenticated as: {user.get('name') or user.get('email')}")
+    api.create_repo(repo_id=repo_id, private=not public, exist_ok=True)
+    print(f"Repo: https://huggingface.co/{repo_id}")
+
+    for path in files:
+        if not os.path.exists(path):
+            raise FileNotFoundError(path)
+        name = os.path.basename(path)
+        print(f"Uploading {name} ({os.path.getsize(path) / 1e6:.1f} MB)...")
+        api.upload_file(
+            path_or_fileobj=path,
+            path_in_repo=name,
+            repo_id=repo_id,
+        )
+        print(f"  https://huggingface.co/{repo_id}/blob/main/{name}")
+
+
 def main() -> None:
     """Export the processor and the streaming models."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -160,6 +261,21 @@ def main() -> None:
         "--prefix",
         default="fastconformer",
         help="Output filename prefix.",
+    )
+    parser.add_argument(
+        "--push-to-hub",
+        action="store_true",
+        help="Upload the exported files to the Hugging Face Hub.",
+    )
+    parser.add_argument(
+        "--repo-id",
+        default=DEFAULT_REPO_ID,
+        help="Hugging Face repo for --push-to-hub.",
+    )
+    parser.add_argument(
+        "--public",
+        action="store_true",
+        help="Create the repo as public if it does not exist.",
     )
     args = parser.parse_args()
 
@@ -198,6 +314,17 @@ def main() -> None:
 
     print("\nDone")
     print_signature(f32_path, levels)
+
+    if args.push_to_hub:
+        card_path = os.path.join(args.output_dir, "LITERT_STREAMING.md")
+        with open(card_path, "w", encoding="utf-8") as f:
+            f.write(build_litert_card(geo, levels, model))
+        push_to_hub(
+            [card_path, proc_path, f32_path, int8_path],
+            args.repo_id,
+            args.public,
+        )
+
     print(
         "\nNext: run the qdat_bench parity check:\n"
         "  uv run --all-extras python "
