@@ -2891,7 +2891,7 @@ requires-dist = [
     { name = "pytorch-lightning", marker = "extra == 'nemo'", specifier = ">=2.6.5" },
     { name = "pyyaml" },
     { name = "qdat-bench", marker = "extra == 'annotate'", git = "https://github.com/obadx/qdat_bench.git" },
-    { name = "quran-transcript", specifier = "==0.6.1" },
+    { name = "quran-transcript", specifier = "==0.7.1" },
     { name = "recitations-segmenter", marker = "extra == 'annotate'", specifier = "==1.0.0" },
     { name = "ruamel-yaml", specifier = "==0.18.6" },
     { name = "soundfile", marker = "extra == 'annotate'" },
@@ -3366,7 +3366,7 @@ dependencies = [
 
 [[package]]
 name = "quran-transcript"
-version = "0.6.1"
+version = "0.7.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fuzzysearch" },
@@ -3375,9 +3375,9 @@ dependencies = [
     { name = "pydantic" },
     { name = "xmltodict" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1f/26/25ac34214eb460837410f199d2aa0df5aff9cafbe0e81e3a32ff5e27ca32/quran_transcript-0.6.1.tar.gz", hash = "sha256:0355a9ed3cf45a024988d4c9fe63c7776af2e22bace081eaf79f1ef8545f81cd", size = 6414132, upload-time = "2026-08-27T14:28:35.42Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b9/c4/b8af6195d575af9d535c3cd1b36b2781e1f541a74808eeea672c5667e6da/quran_transcript-0.7.1.tar.gz", hash = "sha256:f73ae762a5ed482f4168057e7179cffdbe38c7db7ef40a119d7f6fee57609af3", size = 6653145, upload-time = "2026-11-28T16:15:02.94Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2c/f8/af508bb351385767c411e4f3fe0c941f1bbeb869422dfbda1c26ac1ed850/quran_transcript-0.6.1-py3-none-any.whl", hash = "sha256:8e81286203fc33f6142c276b8c539ede2d968a8be0c2b8eca8406aa99a0444b4", size = 6516801, upload-time = "2026-08-27T14:28:43.081Z" },
+    { url = "https://files.pythonhosted.org/packages/73/f2/25db88d61daf2abd3a1f6695f48ce1c77a80ae529380d72d5561182fae1e/quran_transcript-0.7.1-py3-none-any.whl", hash = "sha256:86345ab94fd5dcfdeab8a8a55ecf3d9b2f9df00814ee294ad40cd91b1a8bb313", size = 6543898, upload-time = "2026-11-28T16:14:54.607Z" },
 ]
 
 [[package]]
