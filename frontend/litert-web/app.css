@@ -35,11 +35,21 @@ header {
   z-index: 10;
 }
 header h1 { font-size: 1.15rem; margin: 0; }
-.controls { display: flex; align-items: center; gap: 1rem; }
+.controls { display: flex; align-items: center; gap: .75rem 1rem; flex-wrap: wrap; }
 .legend {
   display: flex; align-items: center; gap: .4rem;
   color: var(--muted); font-size: .8rem;
 }
+.lang-toggle {
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  border-radius: 999px;
+  padding: .35rem .9rem;
+  font-size: .85rem;
+  cursor: pointer;
+}
+.lang-toggle:hover { border-color: var(--accent); color: var(--accent); }
 .legend .swatch { width: .9rem; height: .9rem; border-radius: .2rem; display: inline-block; }
 .legend .swatch.red { background: rgba(220, 38, 38, .32); }
 .legend .swatch.blue { background: rgba(59, 130, 246, .35); }
@@ -65,11 +75,41 @@ main { max-width: 980px; margin: 0 auto; padding: 1.25rem; }
   font-size: .82rem;
   line-height: 1.7;
 }
+.advisory-block span { display: block; margin-top: .15rem; }
 .advisory-en {
-  display: block;
-  margin-top: .3rem;
+  display: none;
+  margin-top: .45rem;
+  padding-top: .45rem;
+  border-top: 1px dashed #fcd34d;
   color: #92400e;
   font-size: .76rem;
+}
+html[lang="en"] .advisory-en { display: block; }
+
+.recitation-note {
+  margin: 0 auto 1rem;
+  padding: .75rem .9rem;
+  border: 1px solid #bae6fd;
+  border-inline-start: 4px solid var(--accent);
+  border-radius: .65rem;
+  background: #f0fdfa;
+  color: #134e4a;
+  font-size: .84rem;
+  line-height: 1.65;
+  text-align: start;
+}
+.recitation-note strong { display: block; margin-bottom: .2rem; }
+.recitation-note p { margin: 0; }
+
+.file-label { font-size: .78rem; }
+html[lang="en"] body {
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+}
+html[lang="en"] .aya,
+html[lang="en"] .full-aya,
+html[lang="en"] .uth-snippet,
+html[lang="en"] .live-phonemes {
+  direction: rtl;
 }
 .hero {
   background: var(--card);

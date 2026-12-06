@@ -5,25 +5,26 @@ let ready = false;
 
 export async function initQuran(update) {
   if (ready) return;
-  update("تحميل بيئة بايثون (Pyodide)…");
+  update("quran.pyodide");
   pyodide = await loadPyodide({
     indexURL: "https://cdn.jsdelivr.net/pyodide/v0.28.3/full/",
   });
 
-  update("تحميل numpy…");
+  update("quran.numpy");
   await pyodide.loadPackage("numpy");
+  update("quran.micropip");
   await pyodide.loadPackage("micropip");
   await pyodide.loadPackage("pydantic"); // includes pydantic-core (Pyodide build)
   const micropip = pyodide.pyimport("micropip");
 
-  update("تثبيت fuzzysearch + xmltodict…");
+  update("quran.deps");
   await micropip.install([
     "data/attrs-26.1.0-py3-none-any.whl",
     "data/fuzzysearch-0.8.1-py3-none-any.whl",
     "data/xmltodict-1.0.6-py3-none-any.whl",
   ]);
 
-  update("تثبيت حزمة quran-transcript داخل المتصفح…");
+  update("quran.wheel");
   // deps=False: numpy/pydantic-levenstein handled above; fuzzysearch and
   // xmltodict installed above; the C `Levenshtein` dependency is provided
   // by our pure-Python shim just below (validated opcode-for-opcode).
@@ -34,7 +35,7 @@ export async function initQuran(update) {
   // Pure-python Levenshtein port (C ext is unavailable under Pyodide).
   // ?v= busts stale browser caches when the port changes.
   const shimResp = await fetch("data/Levenshtein.py?v=2");
-  if (!shimResp.ok) throw new Error("تعذّر تحميل Levenshtein shim");
+  if (!shimResp.ok) throw new Error("Failed to load the Levenshtein shim");
   const sitePackages = pyodide.runPython(
     "import sysconfig; sysconfig.get_paths()['purelib']"
   );
@@ -44,7 +45,7 @@ export async function initQuran(update) {
     { encoding: "utf8" }
   );
 
-  update("تهيئة البحث الصوتي في القرآن…");
+  update("quran.index");
   // Initialize the search index/class once (whole-Quran index load).
   pyodide.runPython(`
 from quran_transcript import Aya, MoshafAttributes, quran_phonetizer, explain_error
@@ -81,18 +82,18 @@ TASHKEEL_TO_PH = {
     "kasra": alph.phonetics.kasra,
 }
 
-def _tashkeel_ar(value):
+def _tashkeel_name(value, lang):
     if value is None:
         return None
     if value == "skoon":
-        return "سكون (skoon)"
+        return "سكون" if lang == "ar" else "Sukoon"
     ph_char = TASHKEEL_TO_PH.get(value)
     if ph_char is None:
         ph_char = value if value in alph.ph_to_name else None
     if ph_char is None:
         return value
     name = alph.ph_to_name[ph_char]
-    return f"{name.ar} ({name.en})"
+    return getattr(name, lang, None) or name.en
 
 def _rules_to_ar(rules):
     out = []
@@ -195,12 +196,22 @@ def quran_explain(sura, aya_idx, predicted_ph, snippet=None, word_start=None,
         mappings=ph_out.mappings,
     )
     out_errors = []
+
+    def names(ph_text, lang):
+        parts = []
+        for ch in ph_text:
+            if ch in alph.ph_to_name:
+                name = alph.ph_to_name[ch]
+                parts.append(getattr(name, lang, None) or name.en or ch)
+            else:
+                parts.append(ch)
+        return " + ".join(parts)
+
     for err in errors:
-        def names(ph_text):
-            return " + ".join(
-                alph.ph_to_name[ch].ar if ch in alph.ph_to_name else ch
-                for ch in ph_text
-            )
+        expected_names_ar = names(err.expected_ph, "ar")
+        expected_names_en = names(err.expected_ph, "en")
+        predicted_names_ar = names(err.preditected_ph, "ar")
+        predicted_names_en = names(err.preditected_ph, "en")
         out_errors.append({
             "error_type": str(err.error_type),
             "speech_error_type": str(err.speech_error_type),
@@ -210,12 +221,18 @@ def quran_explain(sura, aya_idx, predicted_ph, snippet=None, word_start=None,
             "predicted_ph": err.preditected_ph,
             "expected_len": err.expected_len,
             "predicted_len": err.predicted_len,
-            "expected_names": names(err.expected_ph),
-            "predicted_names": names(err.preditected_ph),
+            "expected_names": expected_names_ar,
+            "predicted_names": predicted_names_ar,
+            "expected_names_ar": expected_names_ar,
+            "expected_names_en": expected_names_en,
+            "predicted_names_ar": predicted_names_ar,
+            "predicted_names_en": predicted_names_en,
             "expected_tashkeel": err.expected_tashkeel,
             "predicted_tashkeel": err.predicted_tashkeel,
-            "expected_tashkeel_ar": _tashkeel_ar(err.expected_tashkeel),
-            "predicted_tashkeel_ar": _tashkeel_ar(err.predicted_tashkeel),
+            "expected_tashkeel_ar": _tashkeel_name(err.expected_tashkeel, "ar"),
+            "expected_tashkeel_en": _tashkeel_name(err.expected_tashkeel, "en"),
+            "predicted_tashkeel_ar": _tashkeel_name(err.predicted_tashkeel, "ar"),
+            "predicted_tashkeel_en": _tashkeel_name(err.predicted_tashkeel, "en"),
             "ref_rules": _rules_to_ar(err.ref_tajweed_rules),
             "inserted_rules": _rules_to_ar(err.inserted_tajweed_rules),
             "replaced_rules": _rules_to_ar(err.replaced_tajweed_rules),
@@ -236,11 +253,11 @@ def quran_moshaf_defaults():
     return json.dumps(DEFAULT_MOSHAF)
 `);
   ready = true;
-  update("حزمة quran-transcript جاهزة (تعمل داخل المتصفح)");
+  update("quran.ready");
 }
 
 export function quranSearch(query, errorRatio = 0.1) {
-  if (!ready) throw new Error("quran-transcript غير جاهز بعد");
+  if (!ready) throw new Error("quran-transcript is not ready yet");
   const raw = pyodide.runPython(`quran_search(${JSON.stringify(query)}, ${errorRatio})`);
   return JSON.parse(raw);
 }
@@ -251,7 +268,7 @@ export function quranExplain(
   predictedPh,
   { snippet = null, endSura = null, endAya = null, wordStart = null, wordEnd = null, settings = null } = {}
 ) {
-  if (!ready) throw new Error("quran-transcript غير جاهز بعد");
+  if (!ready) throw new Error("quran-transcript is not ready yet");
   const raw = pyodide.runPython(
     `quran_explain(${sura}, ${aya}, ${JSON.stringify(predictedPh)}, ` +
       `${snippet ? JSON.stringify(snippet) : "None"}, ` +
@@ -265,11 +282,11 @@ export function quranExplain(
 }
 
 export function quranMoshafSchema() {
-  if (!ready) throw new Error("quran-transcript غير جاهز بعد");
+  if (!ready) throw new Error("quran-transcript is not ready yet");
   return JSON.parse(pyodide.runPython("quran_moshaf_schema()"));
 }
 
 export function quranMoshafDefaults() {
-  if (!ready) throw new Error("quran-transcript غير جاهز بعد");
+  if (!ready) throw new Error("quran-transcript is not ready yet");
   return JSON.parse(pyodide.runPython("quran_moshaf_defaults()"));
 }

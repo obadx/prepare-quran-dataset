@@ -75,6 +75,31 @@ def test_streaming_geometry_constants_match_export() -> None:
     assert geo.warmup_frames == geo.model_frames - geo.first_frames
 
 
+def test_ui_translation_keys_exist_in_both_languages() -> None:
+    """Every static/dynamic UI key must exist in both dictionaries."""
+    index = (FRONTEND / "index.html").read_text(encoding="utf-8")
+    app = (FRONTEND / "app.js").read_text(encoding="utf-8")
+    inference = (FRONTEND / "inference.js").read_text(encoding="utf-8")
+    quran = QURAN_JS.read_text(encoding="utf-8")
+    i18n = (FRONTEND / "i18n.js").read_text(encoding="utf-8")
+
+    keys = set()
+    for source in (index, app):
+        keys.update(re.findall(r'data-i18n(?:-aria)?="([^"]+)"', source))
+        keys.update(re.findall(r'\bt\("([^"]+)"', source))
+        keys.update(re.findall(r'setStatus\([^,]+,\s*"([^"]+)"', source))
+        keys.update(re.findall(r'\["(error\.[^"]+)"', source))
+    for source in (inference, quran):
+        keys.update(re.findall(r'update\("([^"]+)"', source))
+
+    key_counts: dict[str, int] = {}
+    for key in re.findall(r'^\s{4}"([^"]+)":', i18n, re.M):
+        key_counts[key] = key_counts.get(key, 0) + 1
+
+    missing = sorted(key for key in keys if key_counts.get(key, 0) < 2)
+    assert not missing, f"missing translations: {missing}"
+
+
 def test_quran_bridge_uses_space_free_reference() -> None:
     """The frontend must pass space-free reference phonemes to explain_error."""
     source = QURAN_JS.read_text(encoding="utf-8")

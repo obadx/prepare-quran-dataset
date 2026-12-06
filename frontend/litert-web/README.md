@@ -14,6 +14,10 @@ A fully on-device browser demo for Quran recitation:
    error, and the other search results are listed underneath.
 4. **All processing stays on the device.** Audio is never uploaded. The
    public model files are fetched once and cached in OPFS.
+5. The interface is **Arabic/English**, defaults to the browser language, and
+   remembers the user's choice. Quran text and phonemes always stay RTL. A
+   visible note above the mic explains the correct start/stop and one-stop
+   conditions for the correction feature.
 
 There is **no offline model** in this frontend. The exported LiteRT files are
 full streaming graphs; "offline" is simply the same graph run over chunks.
@@ -37,6 +41,11 @@ browser cannot use threads, the app falls back to one thread automatically.
 The microphone needs a secure context (`https://` or `localhost`). On a LAN
 address over plain HTTP the browser blocks `getUserMedia`; model download and
 search still work, but recording does not.
+
+The first visit follows the browser language (Arabic browsers get Arabic,
+others get English); the header toggle switches language and is remembered in
+`localStorage`. The Arabic AI advisory remains visible in English mode as
+required by the QML license.
 
 ## Model
 
@@ -92,7 +101,8 @@ the C extension is unavailable there.
 
 | Path | Purpose |
 |---|---|
-| `index.html`, `app.css`, `app.js` | RTL mic-centered UI, live phonemes, report-style error display |
+| `index.html`, `app.css`, `app.js` | bilingual mic-centered UI, live phonemes, report-style error display |
+| `i18n.js` | Arabic/English strings, language detection/persistence, sura names |
 | `audio.js`, `pcm-worklet.js` | raw 16 kHz PCM capture from the mic / decode uploaded files |
 | `inference.js` | LiteRT.js download/cache/compile + `StreamingRecognizer` |
 | `quran.js` | Pyodide bridge: `PhoneticSearch`, `quran_phonetizer`, `explain_error` |
@@ -119,6 +129,10 @@ not a substitute for a qualified Quran teacher.
   subsampling front-end stays fp32. The feature processor is fp32.
 - Recording is raw PCM: echo cancellation, noise suppression, AGC and lossy
   codecs are disabled.
+- For correction, start at a correct point and stop at a valid stop. Use no
+  more than one stop within the same segment; the correction feature operates
+  on one segment. Live correction while reciting is planned for the future,
+  in shaa Allah.
 - The first run downloads about 120 MB and writes the files to OPFS. Later
   loads read from local storage. The advanced settings panel can clear the
   cache.

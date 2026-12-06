@@ -88,7 +88,7 @@ async function fetchModelBytes(file, onProgress, update) {
   if (opfsDir) {
     const cached = await opfsRead(opfsDir, file);
     if (cached) {
-      if (update) update(`تحميل ${file} من الذاكرة المحلية…`);
+      if (update) update("model.cached", { file });
       return cached;
     }
   }
@@ -152,7 +152,7 @@ export async function clearModelCache() {
 // ---------------------------------------------------------------- runtime
 async function loadRuntime(update) {
   if (core) return;
-  update("تحميل بيئة LiteRT.js…");
+  update("model.runtime");
   core = await import(CORE_URL);
 
   threadsEnabled = false;
@@ -207,19 +207,19 @@ function newCacheTensors(details) {
 export async function initModel(update, progress) {
   await loadRuntime(update);
 
-  update("تنزيل معالج الصوت fp32…");
+  update("model.processorDownload");
   const procBytes = await fetchModelBytes(PROCESSOR_FILE, progress, update);
-  update("ترجمة معالج الصوت (thread واحد)…");
+  update("model.processorCompile");
   processor = await core.loadAndCompile(procBytes, {
     accelerator: "wasm",
     cpuOptions: { numThreads: PROCESSOR_THREADS },
   });
 
-  update("تنزيل نموذج FastConformer int8…");
+  update("model.modelDownload");
   const modelBytes = await fetchModelBytes(MODEL_FILE, progress, update);
-  update(
-    `ترجمة نموذج FastConformer int8 (${threadsEnabled ? MODEL_THREADS : 1} threads)…`
-  );
+  update("model.modelCompile", {
+    threads: threadsEnabled ? MODEL_THREADS : 1,
+  });
   model = await core.loadAndCompile(modelBytes, {
     accelerator: "wasm",
     cpuOptions: { numThreads: threadsEnabled ? MODEL_THREADS : 1 },
@@ -233,7 +233,7 @@ export async function initModel(update, progress) {
 
   const resp = await fetch("data/vocab.json");
   vocab = await resp.json();
-  update("النموذج جاهز");
+  update("model.ready");
   return {
     threads: threadsEnabled,
     modelThreads: threadsEnabled ? MODEL_THREADS : 1,
@@ -493,7 +493,7 @@ export function createRecognizer(handlers) {
 }
 
 export async function transcribeFile(wav, onPhonemes, update) {
-  if (!model || !processor) throw new Error("النموذج غير محمّل");
+  if (!model || !processor) throw new Error("Model is not loaded");
   const recognizer = new StreamingRecognizer({ onPhonemes });
   await recognizer.feed(wav);
   const result = await recognizer.flush();

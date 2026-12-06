@@ -12,16 +12,33 @@ import {
   quranMoshafDefaults,
 } from "./quran.js";
 import { MicRecorder, fileToPcm, pcmToWavBlob } from "./audio.js";
+import {
+  getLang,
+  initI18n,
+  setLang,
+  t,
+  suraNameEn,
+} from "./i18n.js";
+
+initI18n();
 
 const $ = (id) => document.getElementById(id);
 const SETTINGS_KEY = "moshaf_settings";
-const ERROR_TYPE_AR = { normal: "عادي", tajweed: "تجويد", tashkeel: "حركات" };
-const SPEECH_TYPE_AR = { replace: "استبدال", delete: "حذف", insert: "إضافة" };
-const TASHKEEL_AR = {
-  fatha: "فتحة",
-  dama: "ضمة",
-  kasra: "كسرة",
-  skoon: "سكون",
+const ERROR_TYPE_KEYS = {
+  normal: "error.type.normal",
+  tajweed: "error.type.tajweed",
+  tashkeel: "error.type.tashkeel",
+};
+const SPEECH_TYPE_KEYS = {
+  replace: "error.op.replace",
+  delete: "error.op.delete",
+  insert: "error.op.insert",
+};
+const TASHKEEL_KEYS = {
+  fatha: "error.tashkeel.fatha",
+  dama: "error.tashkeel.dama",
+  kasra: "error.tashkeel.kasra",
+  skoon: "error.tashkeel.skoon",
 };
 const BASIC_FIELDS = [
   "rewaya",
@@ -52,21 +69,42 @@ const state = {
   phonemesText: "",
   results: [],
   selected: 0,
+  explanation: null,
+  status: {},
   moshafSchema: null,
+  moshafSchemaError: false,
   moshafDefaults: {},
   raf: null,
   playbackUrl: null,
 };
 
-const arabize = (map, value) => map[value] || value;
-const setStatus = (id, text) => {
-  const el = $(id);
-  if (el) el.textContent = text;
-};
+const enumLabel = (keys, value) => (keys[value] ? t(keys[value]) : value);
+
 const setDisabled = (id, value) => {
   const el = $(id);
   if (el) el.disabled = value;
 };
+
+function setStatus(id, key, params = {}) {
+  state.status[id] = key ? { key, params } : null;
+  renderStatus(id);
+}
+
+function clearStatus(id) {
+  state.status[id] = null;
+  renderStatus(id);
+}
+
+function renderStatus(id) {
+  const el = $(id);
+  if (!el) return;
+  const entry = state.status[id];
+  el.textContent = entry ? t(entry.key, entry.params) : "";
+}
+
+function renderAllStatuses() {
+  for (const id of Object.keys(state.status)) renderStatus(id);
+}
 
 function downloadProgress(got, total) {
   const el = $("dlProgress");
@@ -94,28 +132,35 @@ function isMicAllowed() {
   );
 }
 
-// ------------------------------------------------------------- boot warnings
-(function initWarnings() {
+function updateLangToggle() {
+  const button = $("langToggle");
+  if (!button) return;
+  const arabic = getLang() === "ar";
+  button.textContent = arabic ? t("lang.english") : t("lang.arabic");
+  button.setAttribute(
+    "aria-label",
+    t(arabic ? "lang.switchToEnglish" : "lang.switchToArabic")
+  );
+}
+
+function renderWarnings() {
   const msgs = [];
   if (!isMicAllowed()) {
-    msgs.push(
-      "الميكروفون يتطلب HTTPS أو localhost — افتح الصفحة عبر HTTPS أو على localhost."
-    );
+    msgs.push(t("warn.micSecure"));
   }
   const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
   if (mobile || (navigator.deviceMemory && navigator.deviceMemory < 4)) {
-    msgs.push(
-      "تنبيه: نموذج int8 حجمه ~120MB. إن فشل التحميل أو التشغيل فقد لا تكفي ذاكرة الجهاز."
-    );
+    msgs.push(t("warn.mobileMemory"));
   }
+  const el = $("mobileWarn");
   if (msgs.length) {
-    $("mobileWarn").hidden = false;
-    $("mobileWarn").textContent = msgs.join(" — ");
+    el.hidden = false;
+    el.textContent = msgs.join(" — ");
+  } else {
+    el.hidden = true;
+    el.textContent = "";
   }
-  if (!window.isSecureContext && isMicAllowed()) {
-    console.info("Secure context is available through localhost.");
-  }
-})();
+}
 
 // ------------------------------------------------------------- model cache
 async function updateCacheInfo() {
@@ -123,12 +168,13 @@ async function updateCacheInfo() {
   const el = $("cacheInfo");
   if (!el) return;
   if (info.entries) {
-    el.textContent = `الملفات المحفوظة: ${info.entries} ملف (~${(
-      info.bytes / 1e6
-    ).toFixed(0)}MB)`;
+    el.textContent = t("settings.cacheInfo", {
+      n: info.entries,
+      mb: (info.bytes / 1e6).toFixed(0),
+    });
     $("clearCacheBtn").hidden = false;
   } else {
-    el.textContent = "لا توجد ملفات محفوظة — سيُنزَّل النموذج في المرة الأولى.";
+    el.textContent = t("settings.noCache");
     $("clearCacheBtn").hidden = true;
   }
 }
@@ -136,23 +182,24 @@ async function updateCacheInfo() {
 $("clearCacheBtn").addEventListener("click", async () => {
   await clearModelCache();
   await updateCacheInfo();
-  setStatus("liveStatus", "تم حذف الملفات المحفوظة.");
+  setStatus("liveStatus", "settings.cleared");
 });
-
-updateCacheInfo();
 
 // ------------------------------------------------------------- settings form
 async function loadMoshafSchema() {
+  $("moshafForm").textContent = t("settings.loading");
   try {
     const resp = await fetch("data/moshaf_schema.json");
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const data = await resp.json();
     state.moshafSchema = data.schema;
     state.moshafDefaults = data.defaults || {};
+    state.moshafSchemaError = false;
     buildMoshafForm();
   } catch (err) {
     console.warn("moshaf schema unavailable:", err);
-    $("moshafForm").textContent = "تعذّر تحميل إعدادات القراءة.";
+    state.moshafSchemaError = true;
+    $("moshafForm").textContent = t("settings.schemaError");
   }
 }
 
@@ -204,6 +251,7 @@ function makeMoshafGroup(props, keys, title) {
     group.appendChild(h);
   }
   const saved = getMoshafSettings();
+  const arabic = getLang() === "ar";
   for (const key of keys) {
     const prop = props[key];
     if (!prop) continue;
@@ -211,7 +259,9 @@ function makeMoshafGroup(props, keys, title) {
     row.className = "moshaf-row";
     const name = document.createElement("span");
     name.className = "moshaf-name";
-    name.textContent = prop.field_arabic_name || prop.title || key;
+    name.textContent = arabic
+      ? prop.field_arabic_name || prop.title || key
+      : prop.title || prop.field_arabic_name || key;
     if (prop.description) name.title = prop.description;
     row.appendChild(name);
 
@@ -222,7 +272,7 @@ function makeMoshafGroup(props, keys, title) {
       if (choices.nullable) {
         const opt = document.createElement("option");
         opt.value = "__null__";
-        opt.textContent = "تلقائي";
+        opt.textContent = t("settings.auto");
         input.appendChild(opt);
       }
       for (const value of choices.values) {
@@ -268,17 +318,20 @@ function makeMoshafGroup(props, keys, title) {
 
 function buildMoshafForm() {
   const schema = state.moshafSchema;
-  if (!schema) return;
-  const props = schema.properties || {};
   const form = $("moshafForm");
+  if (!schema) {
+    form.textContent = t(state.moshafSchemaError ? "settings.schemaError" : "settings.loading");
+    return;
+  }
+  const props = schema.properties || {};
   form.replaceChildren();
-  form.appendChild(makeMoshafGroup(props, BASIC_FIELDS, "أساسي"));
+  form.appendChild(makeMoshafGroup(props, BASIC_FIELDS, t("settings.basic")));
   const advancedKeys = Object.keys(props).filter((k) => !BASIC_FIELDS.includes(k));
   if (advancedKeys.length) {
     const details = document.createElement("details");
     details.className = "moshaf-advanced";
     const summary = document.createElement("summary");
-    summary.textContent = `متقدم (${advancedKeys.length} حقلاً)`;
+    summary.textContent = t("settings.advanced", { n: advancedKeys.length });
     details.appendChild(summary);
     details.appendChild(makeMoshafGroup(props, advancedKeys, ""));
     form.appendChild(details);
@@ -294,50 +347,50 @@ $("errRatio").addEventListener("input", () => {
   $("errRatioVal").textContent = Number($("errRatio").value).toFixed(2);
 });
 
-loadMoshafSchema();
-
 // ------------------------------------------------------------- model loading
 async function boot() {
   state.loading = true;
+  setStatus("modelStatus", "status.model.loading");
+  setStatus("quranStatus", "status.quran.loading");
   enableMic();
 
   const modelPromise = initModel(
-    (text) => setStatus("modelStatus", text),
+    (key, params) => setStatus("modelStatus", key, params),
     downloadProgress
   )
     .then((info) => {
       state.modelReady = true;
       state.modelInfo = info;
-      setStatus(
-        "modelStatus",
-        `النموذج int8 جاهز — النموذج ${info.modelThreads} خيوط · المعالج ${info.processorThreads}`
-      );
+      setStatus("modelStatus", "model.readyInfo", {
+        threads: info.modelThreads,
+        processorThreads: info.processorThreads,
+      });
       $("dlProgress").hidden = true;
       if (!info.threads) {
-        setStatus(
-          "liveStatus",
-          "تنبيه: SharedArrayBuffer غير متاح، لذلك يعمل النموذج بخيط واحد."
-        );
+        setStatus("liveStatus", "model.singleThread");
       }
     })
     .catch((err) => {
       console.error(err);
-      setStatus("modelStatus", "فشل تحميل النموذج: " + String(err));
+      setStatus("modelStatus", "model.failed", { message: String(err) });
     });
 
-  const quranPromise = initQuran((text) => setStatus("quranStatus", text))
+  const quranPromise = initQuran((key, params) =>
+    setStatus("quranStatus", key, params)
+  )
     .then(() => {
       state.quranReady = true;
-      setStatus("quranStatus", "البحث والتصحيح جاهزان (quran-transcript 0.7.1)");
+      setStatus("quranStatus", "quran.readyInfo");
       if (!state.moshafSchema) {
         state.moshafSchema = quranMoshafSchema();
         state.moshafDefaults = quranMoshafDefaults();
+        state.moshafSchemaError = false;
         buildMoshafForm();
       }
     })
     .catch((err) => {
       console.error(err);
-      setStatus("quranStatus", "فشل تحميل quran-transcript: " + String(err));
+      setStatus("quranStatus", "quran.failed", { message: String(err) });
     });
 
   await Promise.allSettled([modelPromise, quranPromise]);
@@ -377,10 +430,13 @@ function startWave(analyser) {
       peak = Math.max(peak, Math.abs(v));
     }
     ctx.stroke();
-    setStatus(
-      "liveStatus",
-      state.recording ? `يستمع… (المستوى ${(peak * 100).toFixed(0)}%)` : ""
-    );
+    if (state.recording) {
+      setStatus("liveStatus", "live.listening", {
+        level: (peak * 100).toFixed(0),
+      });
+    } else {
+      clearStatus("liveStatus");
+    }
     state.raf = requestAnimationFrame(draw);
   };
   state.raf = requestAnimationFrame(draw);
@@ -412,22 +468,22 @@ async function startRecording() {
     return;
   }
   if (!isMicAllowed()) {
-    setStatus("liveStatus", "الميكروفون يتطلب HTTPS أو localhost.");
+    setStatus("liveStatus", "live.secureContext");
     return;
   }
   state.recording = true;
   state.results = [];
   state.selected = 0;
+  state.explanation = null;
   $("resultSection").hidden = true;
   $("othersSection").hidden = true;
-  $("searchStatus").textContent = "";
+  clearStatus("searchStatus");
   setLivePhonemes("");
-  setStatus("liveStatus", "جارٍ فتح الميكروفون…");
+  setStatus("liveStatus", "live.openMic");
   enableMic();
 
   state.recognizer = createRecognizer({
     onPhonemes: (text) => setLivePhonemes(text),
-    onStatus: (text) => setStatus("liveStatus", text),
   });
   state.recorder = new MicRecorder();
   state.recorderPromise = state.recorder
@@ -441,7 +497,7 @@ async function startRecording() {
       state.recognizer = null;
       $("micBtn").classList.remove("recording");
       stopWave();
-      setStatus("liveStatus", "تعذّر فتح الميكروفون: " + String(err));
+      setStatus("liveStatus", "live.micError", { message: String(err) });
       enableMic();
       return null;
     });
@@ -454,7 +510,7 @@ async function stopRecording() {
   state.processing = true;
   $("micBtn").classList.remove("recording");
   enableMic();
-  setStatus("liveStatus", "إنهاء المعالجة…");
+  setStatus("liveStatus", "live.finishing");
   stopWave();
   if (state.recorder) state.recorder.stop();
 
@@ -464,11 +520,13 @@ async function stopRecording() {
     state.audio = result;
     renderPlayback(result);
     setLivePhonemes(result.phonemesText);
-    setStatus("liveStatus", "تم التعرف — راجع النتيجة أدناه.");
+    setStatus("liveStatus", "live.done");
     await runSearch(result.phonemesText);
   } catch (err) {
     console.error(err);
-    setStatus("liveStatus", "خطأ أثناء المعالجة: " + String(err));
+    setStatus("liveStatus", "live.processingError", {
+      message: String(err),
+    });
   } finally {
     state.recorder = null;
     state.recorderPromise = null;
@@ -489,15 +547,16 @@ $("fileInput").addEventListener("change", async (event) => {
   try {
     state.results = [];
     state.selected = 0;
+    state.explanation = null;
     $("resultSection").hidden = true;
     $("othersSection").hidden = true;
-    $("searchStatus").textContent = "";
+    clearStatus("searchStatus");
     setLivePhonemes("");
-    setStatus("liveStatus", "فك ترميز الملف…");
+    setStatus("liveStatus", "live.fileDecode");
     const audio = await fileToPcm(file);
     state.audio = { ...audio, trueLen: audio.wav.length };
     renderPlayback(state.audio);
-    setStatus("liveStatus", "جارٍ التعرف على الفونيمات…");
+    setStatus("liveStatus", "live.fileRecognizing");
     state.recognizer = createRecognizer({
       onPhonemes: setLivePhonemes,
     });
@@ -508,11 +567,11 @@ $("fileInput").addEventListener("change", async (event) => {
     const result = await state.recognizer.flush();
     state.audio = result;
     setLivePhonemes(result.phonemesText);
-    setStatus("liveStatus", "تم التعرف — راجع النتيجة أدناه.");
+    setStatus("liveStatus", "live.done");
     await runSearch(result.phonemesText);
   } catch (err) {
     console.error(err);
-    setStatus("liveStatus", "خطأ في الملف: " + String(err));
+    setStatus("liveStatus", "live.fileError", { message: String(err) });
   } finally {
     state.fileBusy = false;
     state.recognizer = null;
@@ -523,22 +582,33 @@ $("fileInput").addEventListener("change", async (event) => {
 
 // ------------------------------------------------------------- search
 function refLabel(result) {
+  const arabic = getLang() === "ar";
+  const startName = arabic ? result.sura_name : suraNameEn(result.start[0]);
+  const start = t("ref.start", {
+    name: startName,
+    sura: result.start[0],
+    aya: result.start[1],
+  });
   const same = result.end[0] === result.start[0];
-  const start = `سورة ${result.sura_name} (${result.start[0]}) : ${result.start[1]}`;
   const end = same
-    ? `${result.end[1]}`
-    : `سورة ${result.end_sura_name} (${result.end[0]}) : ${result.end[1]}`;
-  return `${start} ← ${end}`;
+    ? String(result.end[1])
+    : t("ref.start", {
+        name: arabic ? result.end_sura_name : suraNameEn(result.end[0]),
+        sura: result.end[0],
+        aya: result.end[1],
+      });
+  return `${start} ${t("ref.arrow")} ${end}`;
 }
 
 async function runSearch(phonemesText) {
   if (state.searching) return;
   if (!phonemesText.trim()) {
-    setStatus("searchStatus", "لم يُسمع نص كافٍ — أعد التسجيل بميكروفون قريب.");
+    setStatus("searchStatus", "search.noText");
     return;
   }
   state.searching = true;
-  setStatus("searchStatus", "جارٍ البحث في القرآن…");
+  state.explanation = null;
+  setStatus("searchStatus", "search.searching");
   try {
     const ratio = Number($("errRatio").value);
     const out = quranSearch(phonemesText, ratio);
@@ -546,14 +616,14 @@ async function runSearch(phonemesText) {
     if (!state.results.length) {
       $("resultSection").hidden = true;
       $("othersSection").hidden = true;
-      setStatus("searchStatus", "لا توجد نتائج — جرّب رفع نسبة الأخطاء.");
+      setStatus("searchStatus", "search.noResults");
       return;
     }
     renderResults();
     selectResult(0);
   } catch (err) {
     console.error(err);
-    setStatus("searchStatus", "خطأ في البحث: " + String(err));
+    setStatus("searchStatus", "search.error", { message: String(err) });
   } finally {
     state.searching = false;
   }
@@ -571,6 +641,7 @@ function renderResults() {
     const item = document.createElement("div");
     item.className = "result-item";
     item.dataset.index = index;
+    item.classList.toggle("active", index === state.selected);
     const ref = document.createElement("div");
     ref.className = "ref";
     ref.textContent = refLabel(result);
@@ -582,6 +653,16 @@ function renderResults() {
     item.addEventListener("click", () => selectResult(index));
     container.appendChild(item);
   });
+}
+
+function renderSelectedMeta() {
+  const result = state.results[state.selected];
+  if (!result) return;
+  $("bestTitle").textContent = t("result.nOfM", {
+    n: state.selected + 1,
+    total: state.results.length,
+  });
+  $("bestMeta").textContent = refLabel(result);
 }
 
 function selectResult(index) {
@@ -607,14 +688,16 @@ function selectResult(index) {
       }
     );
 
+    state.explanation = explanation;
     $("resultSection").hidden = false;
-    $("bestTitle").textContent = `نتيجة ${index + 1} من ${state.results.length}`;
-    $("bestMeta").textContent = refLabel(result);
+    renderSelectedMeta();
     renderAya(explanation);
-    setStatus("searchStatus", "");
+    clearStatus("searchStatus");
   } catch (err) {
     console.error(err);
-    setStatus("searchStatus", "خطأ في التصحيح: " + String(err));
+    setStatus("searchStatus", "search.explainError", {
+      message: String(err),
+    });
   }
 }
 
@@ -641,7 +724,10 @@ function ruleChip(rule) {
   const chip = document.createElement("button");
   chip.type = "button";
   chip.className = "chip";
-  chip.textContent = rule.name_ar || rule.name_en || rule.type;
+  chip.textContent =
+    getLang() === "ar"
+      ? rule.name_ar || rule.name_en || rule.type
+      : rule.name_en || rule.name_ar || rule.type;
   if (rule.start !== undefined && rule.end !== undefined) {
     chip.dataset.start = rule.start;
     chip.dataset.end = rule.end;
@@ -691,11 +777,12 @@ function renderAya(explanation) {
   if (!explanation.errors.length) {
     const ok = document.createElement("div");
     ok.className = "no-errors";
-    ok.textContent = "لا توجد أخطاء وفق المحاذاة الحالية.";
+    ok.textContent = t("error.noErrors");
     panel.appendChild(ok);
     return;
   }
 
+  const arabic = getLang() === "ar";
   explanation.errors.forEach((error, index) => {
     const card = document.createElement("div");
     card.className = `err-card type-${error.error_type}`;
@@ -707,55 +794,83 @@ function renderAya(explanation) {
     num.textContent = String(index + 1);
     const type = document.createElement("span");
     type.className = "badge badge-type";
-    type.textContent = arabize(ERROR_TYPE_AR, error.error_type);
+    type.textContent = enumLabel(ERROR_TYPE_KEYS, error.error_type);
     const op = document.createElement("span");
     op.className = "badge badge-op";
-    op.textContent = arabize(SPEECH_TYPE_AR, error.speech_error_type);
+    op.textContent = enumLabel(SPEECH_TYPE_KEYS, error.speech_error_type);
     head.append(num, type, op);
     card.appendChild(head);
 
     const loc = document.createElement("div");
     loc.className = "line loc";
-    loc.appendChild(document.createTextNode("الموضع: "));
+    loc.appendChild(document.createTextNode(`${t("error.location")}: `));
     const snippet = uthmani.slice(error.uthmani_pos[0], error.uthmani_pos[1]);
     const code = document.createElement("span");
     code.className = "uth-snippet";
+    code.dir = "rtl";
     code.textContent = snippet || "—";
     loc.appendChild(code);
     card.appendChild(loc);
+
+    const expectedNames = arabic
+      ? error.expected_names_ar ?? error.expected_names
+      : error.expected_names_en ?? error.expected_names;
+    const predictedNames = arabic
+      ? error.predicted_names_ar ?? error.predicted_names
+      : error.predicted_names_en ?? error.predicted_names;
 
     if (error.error_type === "normal") {
       const line = document.createElement("div");
       line.className = "line";
       if (error.speech_error_type === "replace") {
-        line.textContent = `المتوقع: ${error.expected_names} — المسموع: ${error.predicted_names}`;
+        line.textContent = `${t("error.expected")}: ${expectedNames} — ${t(
+          "error.heard"
+        )}: ${predictedNames}`;
       } else if (error.speech_error_type === "insert") {
-        line.textContent = `أُضيف: ${error.predicted_names}`;
+        line.textContent = `${t("error.added")}: ${predictedNames}`;
       } else {
-        line.textContent = `حُذف: ${error.expected_names}`;
+        line.textContent = `${t("error.deleted")}: ${expectedNames}`;
       }
       card.appendChild(line);
     } else if (error.error_type === "tashkeel") {
       const line = document.createElement("div");
       line.className = "line";
-      const expected = arabize(TASHKEEL_AR, error.expected_tashkeel) || "—";
-      const heard = arabize(TASHKEEL_AR, error.predicted_tashkeel) || "—";
-      line.textContent = `الحركة الصحيحة: ${expected} — المسموعة: ${heard}`;
+      const expected = arabic
+        ? error.expected_tashkeel_ar
+        : error.expected_tashkeel_en;
+      const heard = arabic
+        ? error.predicted_tashkeel_ar
+        : error.predicted_tashkeel_en;
+      const expectedLabel =
+        expected ||
+        (TASHKEEL_KEYS[error.expected_tashkeel]
+          ? t(TASHKEEL_KEYS[error.expected_tashkeel])
+          : error.expected_tashkeel) ||
+        "—";
+      const heardLabel =
+        heard ||
+        (TASHKEEL_KEYS[error.predicted_tashkeel]
+          ? t(TASHKEEL_KEYS[error.predicted_tashkeel])
+          : error.predicted_tashkeel) ||
+        "—";
+      line.textContent = `${t("error.correctHaraka")}: ${expectedLabel} — ${t(
+        "error.heardHaraka"
+      )}: ${heardLabel}`;
       card.appendChild(line);
     }
 
     if (error.error_type !== "normal") {
       const ruleSections = [
-        ["القواعد المرجعية", error.ref_rules],
-        ["أُضيفت", error.inserted_rules],
-        ["استُبدلت", error.replaced_rules],
-        ["فُقدت", error.missing_rules],
+        ["error.refRules", error.ref_rules],
+        ["error.insertedRules", error.inserted_rules],
+        ["error.replacedRules", error.replaced_rules],
+        ["error.missingRules", error.missing_rules],
       ];
-      for (const [label, rules] of ruleSections) {
+      for (const [key, rules] of ruleSections) {
         if (!rules || !rules.length) continue;
         const line = document.createElement("div");
         line.className = "line";
-        line.appendChild(document.createTextNode(label + ": "));
+        line.appendChild(document.createTextNode(`${t(key)}: `));
         for (const rule of rules) {
           const chip = ruleChip(rule);
           if (chip.dataset.start !== undefined && supportsHighlights) {
@@ -789,7 +904,10 @@ function renderAya(explanation) {
     if (error.expected_len !== -1) {
       const count = document.createElement("div");
       count.className = "line count";
-      count.textContent = `تغيّر العدد: المتوقع ${error.expected_len} — المسموع ${error.predicted_len}`;
+      count.textContent = t("error.countChanged", {
+        expected: error.expected_len,
+        heard: error.predicted_len,
+      });
       card.appendChild(count);
     }
 
@@ -797,5 +915,32 @@ function renderAya(explanation) {
   });
 }
 
+function syncLanguageUi() {
+  updateLangToggle();
+  renderWarnings();
+  renderAllStatuses();
+  if (state.moshafSchema) buildMoshafForm();
+  else {
+    $("moshafForm").textContent = t(
+      state.moshafSchemaError ? "settings.schemaError" : "settings.loading"
+    );
+  }
+  updateCacheInfo();
+  if (state.results.length) {
+    renderResults();
+    renderSelectedMeta();
+    if (state.explanation) renderAya(state.explanation);
+  }
+}
+
+$("langToggle").addEventListener("click", () => {
+  setLang(getLang() === "ar" ? "en" : "ar");
+  syncLanguageUi();
+});
+
 // ------------------------------------------------------------- boot
+updateLangToggle();
+renderWarnings();
+loadMoshafSchema();
+updateCacheInfo();
 boot();
