@@ -127,6 +127,8 @@ const STRINGS = {
       "هذا المتصفح لا يدعم CSS Custom Highlight API، لذا لن تظهر التمييزات الدقيقة داخل الآية. ستظهر الأخطاء في البطاقات أدناه.",
     "footer.text":
       "يعمل النموذج بالكامل على جهازك — لا يُرفع الصوت إلى أي خادم.",
+    "links.model": "النموذج على Hugging Face",
+    "links.repo": "المشروع على GitHub",
 
     "ref.start": "سورة {name} ({sura}) : {aya}",
     "ref.arrow": "←",
@@ -257,6 +259,8 @@ const STRINGS = {
       "This browser does not support the CSS Custom Highlight API, so precise in-verse highlights will not show. The errors will still appear in the cards below.",
     "footer.text":
       "The model runs entirely on your device — audio is never uploaded.",
+    "links.model": "Model on Hugging Face",
+    "links.repo": "Project on GitHub",
 
     "ref.start": "Surah {name} ({sura}): {aya}",
     "ref.arrow": "→",

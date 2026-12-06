@@ -270,6 +270,19 @@ button.chip.active { background: #dbeafe; border-color: var(--blue); }
   font-size: .78rem;
   padding: .5rem 0 1.25rem;
 }
+.foot-links {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .45rem;
+  flex-wrap: wrap;
+  margin-top: .3rem;
+}
+.foot-links a {
+  color: var(--accent);
+  text-decoration: none;
+}
+.foot-links a:hover { text-decoration: underline; }
 
 @media (max-width: 640px) {
   main { padding: .8rem; }

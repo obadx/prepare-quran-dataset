@@ -42,6 +42,29 @@ The microphone needs a secure context (`https://` or `localhost`). On a LAN
 address over plain HTTP the browser blocks `getUserMedia`; model download and
 search still work, but recording does not.
 
+## GitHub Pages
+
+The demo is published by the `quran-muaalem` repository at:
+
+```text
+https://obadx.github.io/quran-muaalem/
+```
+
+The `quran-muaalem` Pages workflow deploys only the static `web/` directory.
+The VitePress docs source is kept in `quran-muaalem/docs/`, but it is no longer
+deployed.
+
+After changing the frontend, sync it into the Pages directory:
+
+```bash
+uv run frontend/litert-web/sync_to_quran_muaalem.py
+```
+
+Then commit and push both repositories. GitHub Pages cannot set custom
+`COOP`/`COEP` headers, so the app includes `coi-serviceworker.js`; it enables
+`crossOriginIsolated` on first visit and preserves the 8-thread model path.
+Without the worker the app still works in single-thread mode.
+
 The first visit follows the browser language (Arabic browsers get Arabic,
 others get English); the header toggle switches language and is remembered in
 `localStorage`. The Arabic AI advisory remains visible in English mode as
@@ -103,6 +126,8 @@ the C extension is unavailable there.
 |---|---|
 | `index.html`, `app.css`, `app.js` | bilingual mic-centered UI, live phonemes, report-style error display |
 | `i18n.js` | Arabic/English strings, language detection/persistence, sura names |
+| `coi-serviceworker.js` | COOP/COEP shim for GitHub Pages (8-thread WASM) |
+| `sync_to_quran_muaalem.py` | copy the static demo into `quran-muaalem/web/` |
 | `audio.js`, `pcm-worklet.js` | raw 16 kHz PCM capture from the mic / decode uploaded files |
 | `inference.js` | LiteRT.js download/cache/compile + `StreamingRecognizer` |
 | `quran.js` | Pyodide bridge: `PhoneticSearch`, `quran_phonetizer`, `explain_error` |

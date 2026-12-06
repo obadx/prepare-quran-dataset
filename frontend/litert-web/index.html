@@ -25,6 +25,9 @@
     })();
   </script>
   <link rel="stylesheet" href="app.css?v=bilingual-1">
+  <!-- GitHub Pages cannot set COOP/COEP headers. This worker adds them on
+       first visit (and reloads once) so SharedArrayBuffer / 8 threads work. -->
+  <script src="coi-serviceworker.js"></script>
   <script src="https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js"></script>
 </head>
 <body>
@@ -134,8 +137,19 @@
     الدقيقة داخل الآية. ستظهر الأخطاء في البطاقات أدناه.
   </div>
 
-  <footer class="foot" data-i18n="footer.text">
-    يعمل النموذج بالكامل على جهازك — لا يُرفع الصوت إلى أي خادم.
+  <footer class="foot">
+    <div data-i18n="footer.text">
+      يعمل النموذج بالكامل على جهازك — لا يُرفع الصوت إلى أي خادم.
+    </div>
+    <nav class="foot-links" aria-label="Project links">
+      <a href="https://huggingface.co/obadx/muaalem-fastconformer-base-v1"
+         target="_blank" rel="noopener noreferrer"
+         data-i18n="links.model">النموذج على Hugging Face</a>
+      <span aria-hidden="true">·</span>
+      <a href="https://github.com/obadx/quran-muaalem"
+         target="_blank" rel="noopener noreferrer"
+         data-i18n="links.repo">المشروع على GitHub</a>
+    </nav>
   </footer>
 </main>
 
