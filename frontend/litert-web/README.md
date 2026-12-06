@@ -77,6 +77,12 @@ this release.
 uv run frontend/litert-web/build_web_assets.py
 ```
 
+Regression checks for the bridge and streaming geometry:
+
+```bash
+uv run pytest -q frontend/litert-web/tests/test_frontend_bridge.py
+```
+
 This rebuilds the pure-Python browser wheel, vendors the Pyodide-compatible
 dependencies, copies the Quran fonts, and writes `data/moshaf_schema.json`.
 The pure-Python `Levenshtein.py` shim is loaded into Pyodide at boot because

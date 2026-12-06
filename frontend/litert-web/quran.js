@@ -183,11 +183,15 @@ def quran_explain(sura, aya_idx, predicted_ph, snippet=None, word_start=None,
     moshaf_kwargs = {k: v for k, v in moshaf_kwargs.items() if v is not None}
     moshaf = MoshafAttributes(**moshaf_kwargs)
 
-    ph_out = quran_phonetizer(text, moshaf)
+    # explain_error aligns the CTC prediction against the reference phoneme
+    # stream. The CTC prediction has no spaces, so the reference must also be
+    # space-free; otherwise the alignment can attach an error to the wrong
+    # Uthmani span (e.g. a meem-count error on "ثِير" instead of "مِّ").
+    ph_out = quran_phonetizer(text, moshaf, remove_spaces=True)
     errors = explain_error(
         uthmani_text=text,
         ref_ph_text=ph_out.phonemes,
-        predicted_ph_text=(predicted_ph or "").strip(),
+        predicted_ph_text=(predicted_ph or "").replace(" ", "").strip(),
         mappings=ph_out.mappings,
     )
     out_errors = []
