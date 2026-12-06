@@ -35,8 +35,9 @@ The server sends `Cross-Origin-Opener-Policy` and
 `Cross-Origin-Embedder-Policy: credentialless` so `SharedArrayBuffer` and
 threaded WASM are available. The LiteRT WASM runtime is vendored under
 `vendor/litert/` because browsers refuse to create a worker from a
-cross-origin CDN script; that is what makes the 8-thread path work. If the
-browser cannot use threads, the app falls back to one thread automatically.
+cross-origin CDN script; that is what makes the threaded path work. The
+default is 4 threads. If the browser cannot use threads, the app falls back to
+one thread automatically and reports the reason in the Diagnostics panel.
 
 The microphone needs a secure context (`https://` or `localhost`). On a LAN
 address over plain HTTP the browser blocks `getUserMedia`; model download and
@@ -62,8 +63,10 @@ uv run frontend/litert-web/sync_to_quran_muaalem.py
 
 Then commit and push both repositories. GitHub Pages cannot set custom
 `COOP`/`COEP` headers, so the app includes `coi-serviceworker.js`; it enables
-`crossOriginIsolated` on first visit and preserves the 8-thread model path.
-Without the worker the app still works in single-thread mode.
+`crossOriginIsolated` on first visit and preserves the threaded model path.
+The worker is configured with `coepDegrade: false` so Safari does not switch
+to `require-corp` and block the Pyodide CDN. Without the worker the app still
+works in single-thread mode.
 
 The first visit follows the browser language (Arabic browsers get Arabic,
 others get English); the header toggle switches language and is remembered in
@@ -82,7 +85,7 @@ Public repository:
 
 Threading:
 
-- ASR model: **8 LiteRT/WASM threads**
+- ASR model: **4 LiteRT/WASM threads** by default
 - feature processor: **1 thread**
 - decoding: **greedy CTC** (argmax, collapse repeats, drop PAD/EOS)
 
@@ -126,7 +129,7 @@ the C extension is unavailable there.
 |---|---|
 | `index.html`, `app.css`, `app.js` | bilingual mic-centered UI, live phonemes, report-style error display |
 | `i18n.js` | Arabic/English strings, language detection/persistence, sura names |
-| `coi-serviceworker.js` | COOP/COEP shim for GitHub Pages (8-thread WASM) |
+| `coi-serviceworker.js` | COOP/COEP shim for GitHub Pages (threaded WASM) |
 | `sync_to_quran_muaalem.py` | copy the static demo into `quran-muaalem/web/` |
 | `audio.js`, `pcm-worklet.js` | raw 16 kHz PCM capture from the mic / decode uploaded files |
 | `inference.js` | LiteRT.js download/cache/compile + `StreamingRecognizer` |
@@ -153,7 +156,15 @@ not a substitute for a qualified Quran teacher.
 - The int8 model is a dynamic-int8 streaming graph; its `pre_encode`
   subsampling front-end stays fp32. The feature processor is fp32.
 - Recording is raw PCM: echo cancellation, noise suppression, AGC and lossy
-  codecs are disabled.
+  codecs are disabled. The live path uses a stateful 16 kHz resampler when the
+  browser does not honour the requested context rate.
+- iOS Safari does not currently support relaxed SIMD, which LiteRT.js requires
+  for threaded WASM. iPhones therefore run in single-thread mode; Android
+  Chrome can use the 4-thread path. The Diagnostics panel reports the exact
+  fallback reason.
+- The Diagnostics panel under settings shows cross-origin isolation, thread
+  capabilities, service-worker state, microphone sample rate, capture mode,
+  peak/RMS, and resampling status.
 - For correction, start at a correct point and stop at a valid stop. Use no
   more than one stop within the same segment; the correction feature operates
   on one segment. Live correction while reciting is planned for the future,
