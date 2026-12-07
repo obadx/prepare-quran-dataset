@@ -45,6 +45,19 @@ The microphone needs a secure context (`https://` or `localhost`). On a LAN
 address over plain HTTP the browser blocks `getUserMedia`; model download and
 search still work, but recording does not.
 
+## Hugging Face Space
+
+The demo is also published as a free Hugging Face Static Space:
+
+```text
+https://huggingface.co/spaces/obadx/muaalem-fastconformer-base-v1-demo
+https://obadx-muaalem-fastconformer-base-v1-demo.static.hf.space
+```
+
+The Space uses a prebuilt static upload because HF Static Spaces with build
+commands currently require build credits. The sync tool lives in
+`quran-muaalem/web/tools/sync_hf_space.py`.
+
 ## GitHub Pages
 
 The demo is published by the `quran-muaalem` repository at:
