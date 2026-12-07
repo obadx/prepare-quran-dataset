@@ -6,12 +6,14 @@ A fully on-device browser demo for Quran recitation:
    Raw mic PCM is processed chunk-by-chunk by the fp32 feature processor,
    the ASR model keeps its attention/convolution caches between chunks, and
    a greedy CTC decoder emits phonemes **while you recite**.
-2. **quran-transcript 0.7.1** runs in the browser through Pyodide. The final
+2. **quran-transcript 0.7.2** runs in the browser through Pyodide. The final
    phoneme string is fuzzy-searched against the whole-Quran phoneme index.
 3. The best match is rendered as the **exact matched Uthmani segment** with
    error spans highlighted in red and clickable Tajweed rule spans in blue
    (CSS Custom Highlight API). The report below the verse explains each
-   error, and the other search results are listed underneath.
+   error, and the other search results are listed underneath. Error cards are
+   sorted by Uthmani position; clicking a card highlights and scrolls to its
+   span in the verse.
 4. **All processing stays on the device.** Audio is never uploaded. The
    public model files are fetched once and cached in OPFS.
 5. The interface is **Arabic/English**, defaults to the browser language, and
@@ -61,9 +63,11 @@ After changing the frontend, sync it into the Pages directory:
 uv run frontend/litert-web/sync_to_quran_muaalem.py
 ```
 
-Then commit and push both repositories. GitHub Pages cannot set custom
-`COOP`/`COEP` headers, so the app includes `coi-serviceworker.js`; it enables
-`crossOriginIsolated` on first visit and preserves the threaded model path.
+Then commit and push both repositories. The sync preserves
+`quran-muaalem/web/README.md` and `web/tools/` (the quran-transcript updater).
+GitHub Pages cannot set custom `COOP`/`COEP` headers, so the app includes
+`coi-serviceworker.js`; it enables `crossOriginIsolated` on first visit and
+preserves the threaded model path.
 The worker is configured with `coepDegrade: false` so Safari does not switch
 to `require-corp` and block the Pyodide CDN. Without the worker the app still
 works in single-thread mode.
@@ -106,11 +110,17 @@ this release.
 ## quran-transcript assets
 
 `data/` is generated from the `../quran-transcript` checkout (currently
-0.7.1):
+0.7.2):
 
 ```bash
 uv run frontend/litert-web/build_web_assets.py
 ```
+
+For the deployed quran-muaalem site, the self-contained updater lives in
+`quran-muaalem/web/tools/update_quran_transcript.py`; see
+`quran-muaalem/web/README.md`. It downloads and SHA-verifies the PyPI wheel,
+relaxes its Pyodide metadata, updates the JS version, and regenerates the
+Moshaf schema. The sync script preserves those files.
 
 Regression checks for the bridge and streaming geometry:
 

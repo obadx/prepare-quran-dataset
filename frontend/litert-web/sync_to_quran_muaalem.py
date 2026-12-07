@@ -47,16 +47,22 @@ def main() -> None:
         if not source.exists():
             raise SystemExit(f"missing app directory: {source}")
 
-    if dest.exists():
-        shutil.rmtree(dest)
-    dest.mkdir(parents=True)
+    dest.mkdir(parents=True, exist_ok=True)
 
+    # Replace only the runtime files. Keep quran-muaalem's web/README.md and
+    # web/tools/ (including the quran-transcript updater) untouched.
     for name in FILES:
-        shutil.copy2(HERE / name, dest / name)
+        target = dest / name
+        if target.exists():
+            target.unlink()
+        shutil.copy2(HERE / name, target)
     for name in DIRECTORIES:
+        target = dest / name
+        if target.exists():
+            shutil.rmtree(target)
         shutil.copytree(
             HERE / name,
-            dest / name,
+            target,
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
         )
 

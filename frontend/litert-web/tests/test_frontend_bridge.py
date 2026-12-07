@@ -11,6 +11,7 @@ opt-in. The geometry test skips when the local checkpoint is unavailable.
 from __future__ import annotations
 
 import re
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -28,6 +29,27 @@ def _js_constants() -> dict[str, int]:
         name: int(value)
         for name, value in re.findall(r"^const ([A-Z0-9_]+) = (\d+);", source, re.M)
     }
+
+
+def test_quran_transcript_version_is_vendored() -> None:
+    """quran.js and data/ must agree on a Pyodide-compatible wheel."""
+    source = QURAN_JS.read_text(encoding="utf-8")
+    match = re.search(
+        r'export const QURAN_TRANSCRIPT_VERSION = "([^"]+)";', source
+    )
+    assert match
+    version = match.group(1)
+    wheel = FRONTEND / "data" / f"quran_transcript-{version}-py3-none-any.whl"
+    assert wheel.exists(), wheel
+    with zipfile.ZipFile(wheel) as zf:
+        metadata_name = next(
+            name for name in zf.namelist() if name.endswith(".dist-info/METADATA")
+        )
+        metadata = zf.read(metadata_name).decode()
+    assert f"Version: {version}" in metadata
+    assert "Requires-Dist: levenshtein" not in metadata
+    assert "Requires-Dist: pydantic>=2.9" in metadata
+    assert "Requires-Dist: numpy>=2.2" in metadata
 
 
 def test_streaming_geometry_constants_match_export() -> None:
