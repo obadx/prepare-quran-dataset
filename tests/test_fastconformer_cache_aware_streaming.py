@@ -44,7 +44,7 @@ cfg = OmegaConf.create(
                 "ff_expansion_factor": 4,
                 "self_attention_model": "rel_pos",
                 "n_heads": 8,
-                "att_context_size": [78, 12],
+                "att_context_size": [91, 12],
                 "att_context_style": "chunked_limited",
                 "att_context_probs": None,
                 "xscaling": True,
@@ -101,6 +101,11 @@ print(f"Processed length: {processed_length}")
 # Setup streaming params
 print("\nSetting up streaming params...")
 model.encoder.setup_streaming_params()
+print("\nStreaming Parameteres")
+print(model.encoder.streaming_cfg)
+print("\nSampling Frames")
+print(model.encoder.pre_encode.get_sampling_frames())
+print("\n\n")
 
 # Get initial cache
 print("Getting initial cache state...")
