@@ -13,6 +13,9 @@ from librosa.core import load
 from prepare_quran_dataset.modeling_fastconformer_cache_aware import (
     FastConformerCacheAwareMultilevelCTC,
 )
+from prepare_quran_dataset.modeling_fastconformer_cache_aware.configuration_fastconformer_cache_aware import (
+    FastConformerCacheAwareMultilevelCTCConfig,
+)
 from prepare_quran_dataset.modeling_fastconformer_cache_aware.vocab import (
     PAD_TOKEN_IDX,
 )
@@ -29,7 +32,10 @@ _PHONEME_ID_TO_TOKEN = {
     idx: token for token, idx in load_vocab(VOCAB_PATH)[0]["phonemes"].items()
 }
 
-_model = FastConformerCacheAwareMultilevelCTC.from_pretrained(CKPT_DIR)
+config = FastConformerCacheAwareMultilevelCTCConfig.from_pretrained(
+    CKPT_DIR, att_context_size=[78, 12]
+)
+_model = FastConformerCacheAwareMultilevelCTC.from_pretrained(CKPT_DIR, config=config)
 _model.to(device=DEVICE)
 _model.processor.to(DEVICE)
 _model.eval()
