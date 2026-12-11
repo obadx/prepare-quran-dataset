@@ -1,12 +1,10 @@
-from typing import Iterator
 from dataclasses import dataclass
-
+from typing import Iterator
 
 import numpy as np
-from numpy import ndarray
 import torch
+from numpy import ndarray
 from transformers import AutoFeatureExtractor
-
 
 from .configuration_rnn_streaming_multi_level_ctc import (
     Wav2Vec2BertForRNNStreamingMultilevelCTCConfig,
@@ -58,7 +56,9 @@ class Wav2Vec2BertForRNNStreamingMultilevelCTCInference(object):
             max_chunk_batch=1,
         )
         self.config = config
-        self.processor = AutoFeatureExtractor.from_pretrained(model_name_or_path)
+        # TODO:
+        # self.processor = AutoFeatureExtractor.from_pretrained(model_name_or_path)
+        self.processor = AutoFeatureExtractor.from_pretrained("facebook/w2v-bert-2.0")
 
         self.chunk_samples = cal_samples_from_frames(config.chunk_frames)
         self.input_samples = cal_samples_from_frames(
