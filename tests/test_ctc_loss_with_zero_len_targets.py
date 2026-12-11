@@ -21,19 +21,19 @@ log_probs = logits.log_softmax(dim=-1)  # shape: (T, N, C)
 input_lengths = torch.tensor([T, T, T], dtype=torch.long).to(DEVICE)
 
 # Targets for non-empty sequences (concatenated)
-targets = torch.tensor([1, 2, 3], dtype=torch.long).to(DEVICE)
+targets = torch.zeros(N, T - 2, dtype=torch.long).to(DEVICE)
 
 # Target lengths: sample index 1 has length 0 → empty target
-target_lengths = torch.tensor([2, 0, 1], dtype=torch.long).to(DEVICE)
+target_lengths = torch.tensor([0, 0, 0], dtype=torch.long).to(DEVICE)
 
 # Compute CTC loss per sample
-loss = F.ctc_loss(
+loss = torch.nn.functional.ctc_loss(
     log_probs=log_probs,
     targets=targets,
     input_lengths=input_lengths,
     target_lengths=target_lengths,
     blank=0,
-    reduction="none",  # per‑sample loss
+    reduction="mean",  # per‑sample loss
     zero_infinity=False,
 )
 
